@@ -121,6 +121,16 @@ textarea.catnote{display:block;width:100%;min-width:180px;box-sizing:border-box;
 .plform{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;align-items:end;margin-top:10px}.plform label{display:grid;gap:4px;font-size:12px;color:var(--muted)}.plform input,.plform select{width:100%;box-sizing:border-box;min-width:0}
 .plsum{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin:10px 0}.plsum div{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:8px 12px;display:grid;gap:2px}.plsum b{font-size:18px}
 button.sm{padding:4px 12px;font-size:13px}
+.acctsum{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:14px 16px;display:grid;gap:8px}
+.acctsum .tot{font:800 28px/1.1 var(--display);letter-spacing:-.01em}
+.acctsum .chips{display:flex;flex-wrap:wrap;gap:6px}.acctsum .chips span{background:var(--sunk);border-radius:999px;padding:4px 10px;font-size:12px}.acctsum .chips b{margin-left:4px}
+#mdl{position:fixed;inset:0;z-index:46;background:rgba(20,10,20,.45);display:grid;place-items:center;padding:16px}#mdl[hidden]{display:none!important}
+#mdl form{width:min(440px,100%);background:var(--surface);color:var(--ink);border-radius:18px;padding:18px;display:grid;gap:10px;box-shadow:0 20px 40px -10px rgba(0,0,0,.5)}
+#mdl label{display:grid;gap:4px;font-size:13px;color:var(--muted)}#mdl input,#mdl select{width:100%;box-sizing:border-box}
+.minilog{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) auto;gap:6px;align-items:center}.minilog[hidden]{display:none!important}
+.minilog input,.minilog select{min-width:0;width:100%;box-sizing:border-box;padding:6px 8px;font-size:13px}.minilog .wide{grid-column:1/3}
+.parts{display:grid;gap:6px;font-size:13px}.parts .prt{display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:space-between;border-top:1px dashed var(--line);padding-top:6px}
+.parts input{padding:3px 6px;font-size:12px}
 #dedask{position:fixed;inset:0;z-index:45;background:rgba(20,10,20,.45);display:grid;place-items:center;padding:16px}#dedask[hidden]{display:none!important}#dedask .box{width:min(420px,100%);background:var(--surface);color:var(--ink);border-radius:18px;padding:18px;display:grid;gap:10px;box-shadow:0 20px 40px -10px rgba(0,0,0,.5)}
 .acctbox{margin:6px 0 4px;border:1px dashed var(--line);border-radius:10px;padding:6px 12px}.acctbox summary{cursor:pointer;font-weight:600;color:var(--accent);font-size:14px;padding:4px 0}.acctbox .bal-row{padding:8px 0}
 .closebox li{list-style:none;padding:4px 0;font-size:14px}.closebox ul{padding:0;margin:8px 0}
@@ -541,10 +551,15 @@ function pinTop(){
   const tpl=app.querySelector('template.minisrc');
   if(tpl){const mini=document.createElement('div');mini.className='mini';mini.hidden=true;mini.innerHTML=tpl.innerHTML;st.appendChild(mini)}
   else if(k){const mini=k.cloneNode(true);mini.className='mini';mini.hidden=true;mini.removeAttribute('id');st.appendChild(mini)}
+  // Month: a short Log a purchase that stays pinned while you scroll
+  if(view==='month'&&canWrite&&!lockNow&&document.getElementById('logform')){const f=document.createElement('form');f.className='minilog';f.hidden=true;f.setAttribute('aria-label','Quick log a purchase');
+    f.innerHTML=`<input class="txt" name="amt" inputmode="text" data-calc placeholder="₱ amount" required><select name="cat" aria-label="Category">${GROUPS.filter(G=>G.id!=='household').map(G=>`<optgroup label="${esc(G.short)}">${cats().filter(x=>x.group===G.id).map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('')}</optgroup>`).join('')}</select><button class="primary sm" type="submit">＋ Add</button><input class="txt wide" name="note" placeholder="Note"><select name="via" aria-label="Paid with">${viaOptions(settings.lastVia||'')}</select>`;
+    f.onsubmit=e=>{e.preventDefault();const amt=num(f.amt.value);if(!amt){f.amt.focus();return}const cid=f.cat.value,cn=cats().find(c=>c.id===cid)?.name||cid;recordPurchase({k:curMonth,cid,amt,note:f.note.value.trim()||cn,date:curMonth===TODAY.slice(0,7)?TODAY:curMonth+'-01',via:f.via.value});render();setStatus(`Added ${fmt(amt)} to ${cn}`)};
+    st.appendChild(f)}
   pinCheck()}
 function pinCheck(){const st=app.querySelector('.stick');if(!st)return;const h=document.querySelector('header');document.documentElement.style.setProperty('--hdr',h.offsetHeight+'px');
   const mini=st.querySelector('.mini'),k=app.querySelector('.kpis:not(.mini)');const line=h.getBoundingClientRect().bottom+(st.querySelector('.monthbar')?.offsetHeight||0)+16;
-  const show=!!(k&&k.getBoundingClientRect().bottom<line);if(mini)mini.hidden=!show;
+  const show=!!(k&&k.getBoundingClientRect().bottom<line);if(mini)mini.hidden=!show;const ml=st.querySelector('.minilog'),lf=document.getElementById('logform');if(ml){const showL=!!(lf&&lf.getBoundingClientRect().bottom<line);if(ml.hidden===showL&&!ml.contains(document.activeElement))ml.hidden=!showL}
   st.hidden=!st.querySelector('.monthbar')&&!show;st.classList.toggle('on',st.getBoundingClientRect().top<=h.getBoundingClientRect().bottom+1&&(show||window.scrollY>0))}
 window.addEventListener('scroll',pinCheck,{passive:true});window.addEventListener('resize',pinCheck);
 function kpi(label,v,s,cls=''){return `<div class="kpi"><span class="eyebrow">${label}</span><span class="v ${cls}">${v}</span><span class="s">${s}</span></div>`}
@@ -580,6 +595,7 @@ function viewOverview(){
   const allocParts=GROUPS.map(G=>({n:G.short,v:gT[G.id],c:G.c})).concat([{n:'Savings',v:Math.max(dep,0),c:'--s6'}]);
   const allocTot=allocParts.reduce((s,p)=>s+p.v,0)||1;
   return `
+  ${acctSummary()}
   <section>
     <div><span class="eyebrow">${label(ks[0])} – ${label(lastK)}</span><h2>Dashboard · where the money went</h2></div>
     <div class="kpis">
@@ -590,7 +606,7 @@ function viewOverview(){
         // Money now is calculated from what's tracked; the total you type is only a bank check
         const parts=`income ${fmt0(inc)} + ${fmt0(int)} interest${got?` + ${fmt0(got)} collected from loans`:''}${off?` + ${fmt0(off)} unrecorded (offset)`:''} − ${fmt0(spent)} spent`;
         // how much of Money now is set aside in sinking funds (it's still your money, just earmarked)
-        const sf=Math.max(0,bpState().rows.reduce((s,r)=>s+r.bal,0));
+        const sf=Math.max(0,bpState().rows.filter(r=>!r.savings).reduce((s,r)=>s+r.bal,0));
         const mk=kpi('Money now',fmt(net),parts+(sf&&net>0?(()=>{const sv=Math.max(net-sf,0),ps=Math.min(sf/net,1)*100;return `<span style="display:block;margin-top:8px;padding-top:8px;border-top:1px dashed var(--line);color:var(--ink)"><span style="display:flex;height:12px;border-radius:999px;overflow:hidden;background:var(--sunk)" role="img" aria-label="Sinking funds ${fmt0(sf)}, savings ${fmt0(sv)}"><i style="width:${ps}%;min-width:4px;background:var(--s4)"></i><i style="flex:1;background:var(--s6)"></i></span><span style="display:flex;justify-content:space-between;gap:8px;margin-top:5px;font-size:12px"><span><i class="sw" style="background:var(--s4);margin-right:4px"></i>Sinking funds <b>${fmt0(sf)}</b></span><span><i class="sw" style="background:var(--s6);margin-right:4px"></i>Savings <b>${fmt0(sv)}</b></span></span></span>`})():'')+(plOwed()?`<span style="display:block;margin-top:4px;color:var(--ink)">💳 <b>${fmt0(plOwed())}</b> on PayLater · not counted as spent until paid</span>`:''),net<0?'neg':'pos');
         if(!(A&&A.amount))return mk+kpi('Money in your accounts','—','type it in “Does it balance?” below');
         // unpaid PayLater bills were already counted as spent but the cash is still in your accounts
@@ -679,7 +695,8 @@ function viewMonth(){
     <div class="scroll"><table><thead><tr><th>Category</th><th>Budget</th><th>Actual</th><th>Remaining</th></tr></thead><tbody>
     ${list.map(x=>{const it=d.items?.[x.id]||{},rs=rsIn(k,x.id),bi=budInfo(k,x.id),sk=sinkIn(k).filter(y=>spendCat(y)===x.id);const rem=bi.b-catAct(k,x.id);
       return `<tr><td class="name">${esc(x.name)}${rs.total?`<br><a href="#stock" class="rs-note">+ ${fmt(rs.total)} from Restock: ${rs.list.map(p=>esc(p.name)).join(', ')}</a>`:''}${sk.map(y=>`<a href="#bigplans" class="rs-note" style="display:block;font-size:12px" title="Paid from the ${esc(y.bname)} sinking fund">🐷 ${fmt0(y.amount)} ${esc(y.label||'')}</a>`).join('')}${noteUI('item',x.id,it.note)}${G.id==='lending'&&x.id.startsWith('c-')&&canWrite&&!lockNow?`<button type="button" class="cnote" style="color:var(--over)" data-catrm="${x.id}">${catRm===x.id?'Tap again to remove':'✕ remove'}</button>`:''}</td><td>${bi.auto?`${numInput('b-'+x.id,bi.base,`data-f="item" data-c="${x.id}" data-k="budget" aria-label="${esc(x.name)} budget"`)}<br><span class="muted" style="font-size:11px">${bi.custom?'changed for this month':'auto'}${bi.carry?` + ${fmt0(bi.carry)} carried = ${fmt0(bi.b)}`:''}</span>`:numInput('b-'+x.id,it.budget,`data-f="item" data-c="${x.id}" data-k="budget" aria-label="${esc(x.name)} budget"`)}</td><td>${numInput('a-'+x.id,it.actual,`data-f="item" data-c="${x.id}" data-k="actual" aria-label="${esc(x.name)} actual"`)}</td><td class="${rem<0?'neg':''}">${fmt(rem)}${rem<0?'<span class="chip">over</span>':''}</td></tr>`}).join('')}
-    ${G.id==='lending'?Object.entries(loans||{}).filter(([,L])=>L.type==='ledger'&&(L.byMonth||ledgerMonth(L,k))).map(([id,L])=>`<tr><td class="name">${esc(L.borrower)} · running tab<br><a class="muted" style="font-size:12px" href="#lending">${(L.entries||[]).filter(e=>e.kind==='lent'&&(e.date||'').slice(0,7)===k).map(e=>esc(e.label)+' '+fmt0(e.amount)).join(' · ')||'Lent this month, net'}</a>${canWrite&&!lockNow&&L.byMonth&&k in L.byMonth?`<button type="button" class="cnote" style="color:var(--over)" data-ledrm="${id}">✕ clear ${MN[+k.slice(5)-1]}</button>`:''}</td><td></td><td>${numInput('lm-'+id,ledgerMonth(L,k)||'',`data-f="lendmonth" data-c="${id}" aria-label="${esc(L.borrower)} lent in ${label(k)}"`)}</td><td></td></tr>`).join(''):''}
+    ${G.id==='lending'?Object.entries(loans||{}).filter(([,L])=>L.type==='ledger'&&(L.byMonth||ledgerMonth(L,k))).map(([id,L])=>`<tr><td class="name">${esc(L.borrower)} · running tab<br><a class="muted" style="font-size:12px" href="#lending">${(L.entries||[]).filter(e=>e.kind==='lent'&&(e.date||'').slice(0,7)===k).map(e=>esc(e.label)+' '+fmt0(e.amount)).join(' · ')||'Lent this month, net'}</a>${(()=>{const es=(L.entries||[]).map((e,j)=>({...e,j})).filter(e=>(e.date||'').slice(0,7)===k);const itm=es.filter(e=>e.kind==='lent').reduce((t,e)=>t+e.amount,0),tot=ledgerMonth(L,k);return (es.length?`<span style="display:block;font-size:12px">${es.map(e=>`${e.kind==='back'?'↩ paid back':'•'} ${esc(e.label)} ${fmt0(e.amount)}${canWrite&&!lockNow?` <button type="button" class="link" style="color:var(--over);font-size:12px" data-leddel="${id}|${e.j}">✕</button>`:''}`).join('<br>')}</span>`:'')+(tot-itm>=1?`<span class="muted" style="display:block;font-size:11px">${fmt0(tot-itm)} not itemized yet</span>`:'')})()}${canWrite&&!lockNow&&L.byMonth&&k in L.byMonth?`<button type="button" class="cnote" style="color:var(--over)" data-ledrm="${id}">✕ clear ${MN[+k.slice(5)-1]}</button>`:''}</td><td></td><td>${numInput('lm-'+id,ledgerMonth(L,k)||'',`data-f="lendmonth" data-c="${id}" aria-label="${esc(L.borrower)} lent in ${label(k)}"`)}</td><td></td></tr>`).join(''):''}
+    ${G.id==='lending'&&canWrite&&!lockNow&&Object.values(loans||{}).some(L=>L.type==='ledger')?`<tr><td colspan="4"><form class="plform" id="ledadd" style="margin:4px 0"><label>Running tab<select name="who">${Object.entries(loans).filter(([,L])=>L.type==='ledger').map(([id,L])=>`<option value="${id}">${esc(L.borrower)}${L.group&&L.group!==L.borrower?' · '+esc(L.group):''}</option>`).join('')}</select></label><label>Amount (₱)<input class="txt" name="amt" inputmode="text" data-calc required></label><label>For what<input class="txt" name="what" placeholder="e.g. Grab, lunch" required></label><label>Type<select name="kind"><option value="lent">Lent</option><option value="back">Paid back</option></select></label><button class="primary sm" type="submit">Add to tab</button></form></td></tr>`:''}
     ${G.id==='lending'?lentIn(k).filter(x=>!x.ledger).map(x=>`<tr><td class="name">${esc(x.name)}<br><a class="muted" style="font-size:12px" href="#lending">From the Lending tab</a></td><td></td><td>${fmt(x.amount)}</td><td></td></tr>`).join(''):''}
     ${G.id==='wants'?sinkIn(k).filter(x=>!spendCat(x)).map(x=>`<tr><td class="name">🐷 ${esc(x.label||'Purchase')}<br><a class="muted" style="font-size:12px" href="#bigplans">Paid from ${esc(x.bname)} · not counted in the limit</a></td><td></td><td>${fmt(x.amount)}</td><td></td></tr>`).join(''):''}
     </tbody><tfoot><tr><td>Subtotal</td><td>${fmt(t.b)}</td><td>${fmt(t.a)}</td>${G.id==='lending'?'<td></td>':`<td class="${t.b-t.a<0?'neg':''}">${fmt(t.b-t.a)}</td>`}</tr></tfoot></table></div>
@@ -693,20 +710,12 @@ function viewMonth(){
   ${lockedBar(k)}
   ${capOf(k)&&c.wantsCap>capOf(k)?`<div class="warn" role="alert"><b>Wants are over your ${capInfo(k).limit<1?Math.round(capInfo(k).limit*100)+'% ':''}limit.</b> You've spent ${fmt(c.wantsCap)} on wants in ${label(k)}, which is ${fmt(c.wantsCap-capOf(k))} over your ${fmt0(capOf(k))} limit for the month${limNote(k)}${capInfo(k).carry?` (${fmt0(capInfo(k).base)} plus ${fmt0(capInfo(k).carry)} carried over)`:''}.${capInfo(k).toFund?(capInfo(k).budget>c.wantsCap?` Only ${fmt0(capInfo(k).budget-c.wantsCap)} of the budget is left to go to your Sinking Funds this month.`:` Nothing from the wants budget will go to your Sinking Funds this month.`):''}</div>`:''}
   <div class="kpis">
-    ${kpi('Income',fmt(c.incA),`expected ${fmt(c.incE)}`)}
+    ${kpi('Income',fmt(c.incA),'received this month')}
     ${kpi('Spent',fmt(c.needs+c.wants+c.lending),`${fmt(c.needs)} needs · ${fmt(c.wants)} wants`+(c.lending?` · ${fmt(c.lending)} lent out`:'')+(capOf(k)?` (limit ${fmt0(capOf(k))})`:'')+(c.sink?` · incl. ${fmt(c.sink)} from Sinking Funds`:''))}
     ${kpi('Saved',fmt(S.dep),'net deposits to your goal accounts',S.dep<0?'neg':'')}
     ${kpi('Interest earned',fmt(S.int),S.int?ACCOUNTS.filter(A=>S[A.id].int).map(A=>`${A.name} ${fmt(S[A.id].int)}`).join(' · '):'type it in Savings balances below','pos')}
     ${left>=0?kpi('Left to save',fmt(left),'money in − spent − saved: you can still save this','pos'):kpi('Taken from earlier money',fmt(-left),'you spent and saved more than came in this month','neg')}
   </div>
-  ${reminderBar()}
-  ${bigBillsPanel(k)}
-  ${reviewPanel(k)}
-  ${salarySection(k)}
-  ${(()=>{const due=collectionsDue(k);if(!due.length)return '';const it=([L,j])=>schedOf(L)[j];const tot=due.reduce((s,x)=>s+(it(x).amount||0),0),got=due.filter(x=>it(x).paid).reduce((s,x)=>s+(it(x).amount||0),0);
-    return `<section class="panel"><div class="row" style="justify-content:space-between"><h3>Collections due in ${label(k)}</h3><span class="muted">${fmt(got)} of ${fmt(tot)} collected · <a href="#lending">All loans</a></span></div>
-    <div class="scroll"><table><thead><tr><th>Who · due</th><th>Amount</th><th>Status</th></tr></thead><tbody>${due.map(([L,j])=>instRow(L,j,true)).join('')}</tbody></table></div></section>`})()}
-  ${plPanel(k)}
   ${canWrite&&!lockNow?`<section class="panel"><h3>Log a purchase</h3>
   <form class="log" id="logform">
     <label>Category<select id="log-cat">${GROUPS.filter(G=>G.id!=='household').map(G=>`<optgroup label="${esc(G.short)}">${cats().filter(x=>x.group===G.id).map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('')}</optgroup>`).join('')}</select></label>
@@ -716,11 +725,19 @@ function viewMonth(){
     ${Object.keys(stock||{}).length?`<label>Restock item (optional)<select id="log-stk"><option value="">Not a restock item</option>${stkList().sort((a,b)=>a.it.name.localeCompare(b.it.name)).map(x=>`<option value="${x.id}">${x.it.icon||''} ${esc(x.it.name)} → ${esc(stkWhere(x.it).short)}</option>`).join('')}</select></label>`:''}
     <button class="primary" type="submit">Add to ${MN[+k.slice(5)-1]}</button>
   </form><p class="hint">Adds the amount to that category's Actual for ${label(k)} and writes the note on that category. Paid with an account asks before taking it off that account's balance in “Does it balance?”; PayLater adds a bill. Pick a restock item and it's saved as a purchase in Restock too, counted in that item's category (household items go to Household contribution).</p></section>`:''}
+  ${reminderBar()}
+  ${bigBillsPanel(k)}
+  ${reviewPanel(k)}
+  ${salarySection(k)}
+  ${(()=>{const due=collectionsDue(k);if(!due.length)return '';const it=([L,j])=>schedOf(L)[j];const tot=due.reduce((s,x)=>s+(it(x).amount||0),0),got=due.filter(x=>it(x).paid).reduce((s,x)=>s+(it(x).amount||0),0);
+    return `<section class="panel"><div class="row" style="justify-content:space-between"><h3>Collections due in ${label(k)}</h3><span class="muted">${fmt(got)} of ${fmt(tot)} collected · <a href="#lending">All loans</a></span></div>
+    <div class="scroll"><table><thead><tr><th>Who · due</th><th>Amount</th><th>Status</th></tr></thead><tbody>${due.map(([L,j])=>instRow(L,j,true)).join('')}</tbody></table></div></section>`})()}
+  ${plPanel(k)}
   <div class="grid2">
     <section class="panel"><h3>Income</h3>
-      <div class="scroll"><table><thead><tr><th>Source</th><th>Expected</th><th>Actual</th><th>Difference</th></tr></thead><tbody>
-      ${monthSrcs(k).map(s=>{const r=d.income?.[s]||{};const df=(r.actual||0)-(r.expected||0);return `<tr><td class="name">${canWrite?`<input class="txt srcname" data-src="${s}" value="${esc(srcName(s))}" aria-label="Income source name" title="Rename" style="min-width:110px;max-width:170px;font-weight:600;padding:4px 8px">`:esc(srcName(s))}${noteUI('inc',s,r.note)}${canWrite&&srcKeys().includes(s)?`<span class="muted" style="display:block;font-size:11px">📅 payday<input class="txt pday" data-payday="${s}" value="${esc(payLabel(s))}" placeholder="day" style="width:${payLabel(s).length>5?'110px':'64px'}" aria-label="${esc(srcName(s))} pay days, e.g. 1, 16" title="Day of the month, or several like 1, 16"></span>`:''}${srcKeys().includes(s)?(canWrite&&srcKeys().length>1?`<button type="button" class="cnote" style="color:var(--over)" data-srcdel="${s}">${srcDel===s?'Tap again to remove':'✕ Remove source'}</button>`:''):'<span class="muted" style="display:block;font-size:11px">removed source · kept for this month</span>'}</td><td>${numInput('ie-'+s,r.expected,`data-f="inc" data-c="${s}" data-k="expected" aria-label="${esc(srcName(s))} expected"`)}</td><td>${(()=>{const pd=payDates(s,k);return pd.length>1&&Object.keys(r.pays||{}).length?`<b>${fmt(r.actual||0)}</b><br><span class="muted" style="font-size:11px">${Object.keys(r.pays).length} of ${pd.length} pays</span>`:numInput('ia-'+s,r.actual,`data-f="inc" data-c="${s}" data-k="actual" aria-label="${esc(srcName(s))} actual"`)})()}</td><td class="${df<0?'neg':''}">${fmt(df)}</td></tr>${(()=>{const pd=payDates(s,k);if(pd.length<2)return '';return pd.map((x,i)=>`<tr class="subpay"><td class="name" style="padding-left:14px;font-size:13px">↳ Pay ${i+1} · <b>${dayLabel(x)}</b>${x>TODAY?' <span class="muted">upcoming</span>':''}</td><td class="muted" style="font-size:12px">${r.expected?fmt0(r.expected/pd.length):''}</td><td>${numInput('ip-'+s+'-'+x,(r.pays||{})[x],`data-f="pay" data-c="${s}" data-k="${x}" aria-label="${esc(srcName(s))} pay on ${dayLabel(x)}"`)}</td><td></td></tr>`).join('')})()}`}).join('')}
-      </tbody><tfoot><tr><td>Total</td><td>${fmt(c.incE)}</td><td>${fmt(c.incA)}</td><td class="${c.incA-c.incE<0?'neg':''}">${fmt(c.incA-c.incE)}</td></tr></tfoot></table></div>
+      <div class="scroll"><table><thead><tr><th>Source</th><th>Actual</th></tr></thead><tbody>
+      ${monthSrcs(k).map(s=>{const r=d.income?.[s]||{};const df=(r.actual||0)-(r.expected||0);return `<tr><td class="name">${canWrite?`<input class="txt srcname" data-src="${s}" value="${esc(srcName(s))}" aria-label="Income source name" title="Rename" style="min-width:110px;max-width:170px;font-weight:600;padding:4px 8px">`:esc(srcName(s))}${noteUI('inc',s,r.note)}${canWrite&&srcKeys().includes(s)?`<span class="muted" style="display:block;font-size:11px">📅 payday<input class="txt pday" data-payday="${s}" value="${esc(payLabel(s))}" placeholder="day" style="width:${payLabel(s).length>5?'110px':'64px'}" aria-label="${esc(srcName(s))} pay days, e.g. 1, 16" title="Day of the month, or several like 1, 16"></span>`:''}${srcKeys().includes(s)?(canWrite&&srcKeys().length>1?`<button type="button" class="cnote" style="color:var(--over)" data-srcdel="${s}">${srcDel===s?'Tap again to remove':'✕ Remove source'}</button>`:''):'<span class="muted" style="display:block;font-size:11px">removed source · kept for this month</span>'}</td><td>${(()=>{const pd=payDates(s,k);return pd.length>1&&Object.keys(r.pays||{}).length?`<b>${fmt(r.actual||0)}</b><br><span class="muted" style="font-size:11px">${Object.keys(r.pays).length} of ${pd.length} pays</span>`:numInput('ia-'+s,r.actual,`data-f="inc" data-c="${s}" data-k="actual" aria-label="${esc(srcName(s))} actual"`)})()}</td></tr>${(()=>{const pd=payDates(s,k);if(pd.length<2)return '';return pd.map((x,i)=>`<tr class="subpay"><td class="name" style="padding-left:14px;font-size:13px">↳ Pay ${i+1} · <b>${dayLabel(x)}</b>${x>TODAY?' <span class="muted">upcoming</span>':''}</td><td>${numInput('ip-'+s+'-'+x,(r.pays||{})[x],`data-f="pay" data-c="${s}" data-k="${x}" aria-label="${esc(srcName(s))} pay on ${dayLabel(x)}"`)}</td></tr>`).join('')})()}`}).join('')}
+      </tbody><tfoot><tr><td>Total</td><td>${fmt(c.incA)}</td></tr></tfoot></table></div>
       ${canWrite?`<form class="addcat" id="addsrc"><input class="txt" id="new-src" placeholder="New income source, e.g. client name" aria-label="New income source"><button type="submit">Add source</button></form>`:''}
       ${true?`<div class="hh-box"><div class="row" style="justify-content:space-between;gap:10px"><span><b>Unrecorded money (offset)</b><br><span class="hint">Not income. Closes the gap between the tracker and your real total.</span></span>${numInput('off',d.offset,'data-f="month" data-c="offset" aria-label="Unrecorded money offset"')}</div>
       ${d.offset?`<label class="hint" style="display:grid;gap:4px;margin-top:8px">Note<input class="txt" id="offnote" value="${esc(d.offsetNote??OFF_NOTE)}" aria-label="Offset note"></label>`:''}</div>`:''}
@@ -736,7 +753,7 @@ function viewMonth(){
   <div class="grid2">
     <section class="panel"><h3>Savings balances</h3><p class="hint" style="margin:0">Type each account's balance as the bank shows it, interest included. Also type the interest credited that month (net of tax): it counts as savings growth, not as a deposit or a discrepancy.</p>
       <div class="scroll"><table><thead><tr><th>Account</th>${tgt?'<th>Plan target</th>':''}<th>Balance</th><th>Interest</th><th>Deposit</th></tr></thead><tbody>
-      ${ACCOUNTS.map(A=>{const s=d.savings?.[A.id]||{};const dp=S[A.id].dep;return `<tr><td class="name">${A.name}<br><span class="muted" style="font-size:12px">${A.bank}</span></td>${tgt?`<td class="muted">${fmt0(tgt[A.id])}</td>`:''}<td>${numInput('sb-'+A.id,s.balance,`data-f="sav" data-c="${A.id}" data-k="balance" aria-label="${A.name} balance"`)}</td><td>${numInput('si-'+A.id,s.interest,`data-f="sav" data-c="${A.id}" data-k="interest" aria-label="${A.name} interest"`)}</td><td class="${dp<0?'neg':''}">${fmt(dp)}</td></tr>`}).join('')}
+      ${ACCOUNTS.map(A=>{const s=d.savings?.[A.id]||{};const dp=S[A.id].dep,prevS=i>0?savingsSeries()[KEYS[i-1]]:null,done=A.id==='ef'&&prevS&&prevS.ef.run>=goalOf('ef')&&typeof s.balance!=='number';return `<tr><td class="name">${A.name}<br><span class="muted" style="font-size:12px">${A.bank}${done?' · goal reached: time deposit, just add the interest':''}</span></td>${tgt?`<td class="muted">${fmt0(tgt[A.id])}</td>`:''}<td>${done?`<b>${fmt(S[A.id].run)}</b>`:numInput('sb-'+A.id,s.balance,`data-f="sav" data-c="${A.id}" data-k="balance" aria-label="${A.name} balance"`)}</td><td>${numInput('si-'+A.id,s.interest,`data-f="sav" data-c="${A.id}" data-k="interest" aria-label="${A.name} interest"`)}</td><td class="${dp<0?'neg':''}">${fmt(dp)}</td></tr>`}).join('')}
       </tbody><tfoot><tr><td>Total</td>${tgt?`<td class="muted">${fmt0(tgt.ef+tgt.house+tgt.biz)}</td>`:''}<td></td><td>${fmt(S.int)}</td><td class="${S.dep<0?'neg':''}">${fmt(S.dep)}</td></tr></tfoot></table></div>
       <p class="hint">Deposit = change in balance − interest. A blank balance carries last month's forward (plus any interest you type), so its deposit is ₱0.</p>
     </section>
@@ -777,6 +794,44 @@ function closePanel(k){if(k>NOWKEY||!hasData(k))return '';const d=months[k]||{};
     ${canWrite?`<div class="row"><button type="button" class="primary" data-closemonth="${k}">Close ${label(k)}</button><button type="button" data-reviewed="${k}" ${ch[5][0]?'hidden':''}>Mark review as read</button></div><p class="hint" style="margin:6px 0 0">Closing locks the numbers so nothing changes by accident. You can reopen it any time.</p>`:''}</section>`}
 function lockedBar(k){const d=months[k]||{};if(!d.closed)return '';return `<div class="locked"><span>🔒 <b>${label(k)} is closed</b> <span class="muted">since ${dayLabel(d.closed)} · numbers are locked</span></span>${canWrite?`<button type="button" data-reopen="${k}">Reopen</button>`:''}</div>`}
 
+// ---------- bills with due dates (rent, insurance, utilities, FWD) ----------
+const billsList=()=>settings.bills||[];
+function billDue(b,k){if(b.month&&+k.slice(5)!==b.month)return null;const dim=new Date(+k.slice(0,4),+k.slice(5),0).getDate();return `${k}-${String(Math.min(b.day||1,dim)).padStart(2,'0')}`}
+const billDone=(b,k)=>!!(b.done||{})[k];
+// bills and pays to remind about: from 1 day before the due date until entered (this month, plus last month if still open)
+function billsOpen(){const out=[],ks=[KEYS[KEYS.indexOf(NOWKEY)-1],NOWKEY].filter(Boolean);for(const k of ks)for(const b of billsList()){const d=billDue(b,k);if(d&&!billDone(b,k)&&d<=addDays(TODAY,1)&&(k===NOWKEY||d<TODAY))out.push({b,k,d})}return out.sort((a,b)=>a.d.localeCompare(b.d))}
+const dueWord=d=>d===TODAY?'due today':d>TODAY?'due tomorrow':`was due ${dayLabel(d)}`;
+function billBar(){if(!canWrite)return '';return billsOpen().map(({b,k,d})=>`<div class="rmd-bar"><span>🧾 <b>${esc(b.name)}</b>${b.amount?' · '+fmt(b.amount):''} · ${dueWord(d)}</span><button type="button" class="primary sm" data-billask="${b.id}|${k}">${b.kind==='fund'?'Add':'Pay'}</button></div>`).join('')}
+function modal(html,onMount){let el=document.getElementById('mdl');if(!el){el=document.createElement('div');el.id='mdl';el.setAttribute('role','dialog');document.body.appendChild(el);el.addEventListener('click',e=>{if(e.target===el)el.hidden=true})}
+  el.innerHTML=`<form>${html}</form>`;el.hidden=false;const f=el.querySelector('form');const close=()=>{el.hidden=true};f.querySelectorAll('[data-close]').forEach(b=>b.onclick=close);onMount&&onMount(f,close);setTimeout(()=>f.querySelector('input')?.focus(),40)}
+function askBill(id,k){const b=billsList().find(x=>x.id===id);if(!b)return;const d=billDue(b,k)||TODAY,fund=b.fund&&(settings.bigPlans?.buckets||[]).find(x=>x.id===b.fund),fbal=fund?(bpState().rows.find(r=>r.id===fund.id)?.bal||0):0;
+  const accts=`<select name="via">${viaOptions(settings.lastVia||'').replace(/<optgroup label="PayLater">[\s\S]*?<\/optgroup>/,'')}</select>`;
+  modal(`<b style="font-size:18px">${b.kind==='fund'?'➕ ':'🧾 '}${esc(b.name)}</b><span class="hint" style="margin:0">${label(k)} · ${dueWord(d)}${b.kind==='stock'?' · paid from Household contribution':''}</span>
+    <label>Amount (₱)<input class="txt" name="amt" inputmode="text" data-calc value="${b.amount?editVal(b.amount):''}" required></label>
+    <label>${b.kind==='fund'?'Added on':'Paid on'}<input class="txt" type="date" name="date" value="${d<TODAY?d:TODAY}"></label>
+    ${b.kind==='cat'&&fund?`<label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" name="fromfund" ${fbal>=(b.amount||0)?'checked':''} style="width:auto"> Pay from the 🐷 ${esc(fund.name)} fund (${fmt0(fbal)} saved)</label>`:''}
+    ${b.kind==='cat'?`<label>Paid with${accts}</label>`:''}
+    ${b.kind==='fund'?`<p class="hint" style="margin:0">It stays in your account and still counts as savings (earning interest) until you use it for ${esc(b.name.replace(/ (fund|contribution)$/i,''))}.</p>`:''}
+    <div class="row"><button class="primary" type="submit">Save</button><button type="button" data-skip>Skip this month</button><button type="button" class="link" data-close>Cancel</button></div>`,(f,close)=>{
+    f.querySelector('[data-skip]').onclick=()=>{b.done={...(b.done||{}),[k]:'skipped'};saveSettings();close();render()};
+    f.onsubmit=e=>{e.preventDefault();const amt=num(f.amt.value),date=f.date.value||TODAY;if(!amt){f.amt.focus();return}close();
+      if(b.kind==='stock'&&stock[b.stk]){stkRecordBuy(b.stk,date,amt)}
+      else if(b.kind==='fund'){const B=settings.bigPlans;B.adds=(B.adds||[]).concat([{id:uid('ad'),bucket:b.fund,label:b.name,amount:r2(amt),date}])}
+      else{const ff=f.fromfund&&f.fromfund.checked;recordPurchase({k,...(ff?{fund:b.fund,cat:b.cat}:{cid:b.cat}),amt,note:b.name,date,via:f.via?f.via.value:''})}
+      b.done={...(b.done||{}),[k]:date};saveSettings();render();setStatus(`${b.name}: ${fmt(amt)} recorded`)}})}
+// incoming pay: a popup to enter it, and add it to the account it landed in
+function askPay(sk,x){const k=x.slice(0,7),r=(months[k]?.income||{})[sk]||{},multi=payDates(sk,k).length>1;
+  modal(`<b style="font-size:18px">💼 ${esc(srcName(sk))} pay</b><span class="hint" style="margin:0">${dueWord(x)}</span>
+    <label>Amount received (₱)<input class="txt" name="amt" inputmode="text" data-calc value="${multi?editVal((r.pays||{})[x]||''):editVal(r.actual||'')}" required></label>
+    <label>Landed in<select name="into">${bankAccts().map(a=>`<option value="a:${a.id}" ${settings.lastPayInto==='a:'+a.id?'selected':''}>${esc(a.name)}${typeof a.amount==='number'?' · '+fmt0(a.amount):''}</option>`).join('')}<option value="">Don't change any account balance</option></select></label>
+    <p class="hint" style="margin:0">Adds it to that account's balance in “Does it balance?”, so Money now and your accounts stay matched.</p>
+    <div class="row"><button class="primary" type="submit">Save</button><button type="button" class="link" data-close>Cancel</button></div>`,(f,close)=>{
+    f.onsubmit=e=>{e.preventDefault();const amt=num(f.amt.value);if(!amt){f.amt.focus();return}close();const d=monthDoc(k),R=d.income[sk]||(d.income[sk]={expected:0,actual:0});
+      if(multi){R.pays={...(R.pays||{}),[x]:r2(amt)};R.actual=r2(Object.values(R.pays).reduce((t,v)=>t+v,0))}else R.actual=r2(amt);saveMonth(k);
+      const into=f.into.value;if(into){settings.lastPayInto=into;const a=bankAccts().find(y=>'a:'+y.id===into);if(a&&typeof a.amount==='number')acctAdjust(into,amt)}saveSettings();render();setStatus(`${srcName(sk)}: ${fmt(amt)} entered`)}})}
+// money in your accounts, at a glance
+function acctSummary(){const A=settings.actualSavings||{},L=bankAccts().filter(a=>typeof a.amount==='number'&&a.amount>0).sort((a,b)=>b.amount-a.amount);if(!A.amount&&!L.length)return '';
+  return `<section class="acctsum"><span class="eyebrow">Money in your accounts${A.date?' · '+dayLabel(A.date):''}</span><span class="tot">${fmt(A.amount||0)}</span>${L.length?`<div class="chips">${L.map(a=>`<span>${esc(a.name)}<b>${fmt0(a.amount)}</b></span>`).join('')}</div>`:''}</section>`}
 // ---------- paydays: a day number, several days ({days:[1,16]}) or every N days from an anchor date ({every:14,anchor}) ----------
 function payDates(sk,k){const P=(settings.paydays||{})[sk];if(!P)return [];const dim=new Date(+k.slice(0,4),+k.slice(5),0).getDate(),ds=n=>`${k}-${String(Math.min(n,dim)).padStart(2,'0')}`;
   if(typeof P==='number')return [ds(P)];if(P.days)return [...new Set(P.days.map(ds))].sort();
@@ -785,9 +840,9 @@ function payDates(sk,k){const P=(settings.paydays||{})[sk];if(!P)return [];const
 function payLabel(sk){const P=(settings.paydays||{})[sk];if(!P)return '';if(typeof P==='number')return String(P);if(P.days)return P.days.join(', ');if(P.every)return `every ${P.every} days`;return ''}
 const ord=n=>n+([,'st','nd','rd'][n%10>3||Math.floor(n%100/10)===1?0:n%10]||'th');
 function payBar(){if(!canWrite)return '';const d=months[NOWKEY]||{};
-  return srcKeys().flatMap(sk=>{const r=d.income?.[sk]||{},pays=r.pays||{},ds=payDates(sk,NOWKEY).filter(x=>x<=TODAY);
-    if(ds.length===1&&!(settings.paydays[sk].every||settings.paydays[sk].days))return r.actual?[]:[{sk,x:ds[0]}];
-    return ds.filter(x=>!pays[x]).map(x=>({sk,x}))}).map(({sk,x})=>`<div class="rmd-bar"><span>💼 <b>${esc(srcName(sk))}</b> pay day was ${dayLabel(x)} · not entered yet</span><a class="link" href="#month" data-gomonth="${NOWKEY}">Enter it</a></div>`).join('')}
+  return srcKeys().flatMap(sk=>{const r=d.income?.[sk]||{},pays=r.pays||{},all=payDates(sk,NOWKEY),ds=all.filter(x=>x<=addDays(TODAY,1));
+    if(all.length===1)return r.actual?[]:ds.map(x=>({sk,x}));
+    return ds.filter(x=>!pays[x]).map(x=>({sk,x}))}).map(({sk,x})=>`<div class="rmd-bar"><span>💼 <b>${esc(srcName(sk))}</b> pay · ${dueWord(x)} · not entered yet</span><button type="button" class="primary sm" data-payask="${sk}|${x}">Enter it</button></div>`).join('')}
 
 // ---------- wants pace for the current month ----------
 function paceInfo(k){const cap=capOf(k);if(!cap||k!==NOWKEY)return null;const w=monthCalc(k).wantsCap,day=+TODAY.slice(8),dim=new Date(+k.slice(0,4),+k.slice(5),0).getDate();
@@ -810,6 +865,7 @@ function subsPanel(){const L=subsList(),catOpts=cur=>GROUPS.filter(G=>G.id!=='ho
 // ---------- big bills: reminders, yearly renewals and PayLater due in a month ----------
 function bigBills(k){const out=[],mm=+k.slice(5);
   for(const r of settings.reminders||[])if(r.month===mm)out.push({i:'📌',n:r.title,a:r.amount,d:`${k}-${String(r.day||1).padStart(2,'0')}`});
+  for(const b of billsList()){const d=billDue(b,k);if(d&&b.kind!=='fund')out.push({i:billDone(b,k)?'✅':'🧾',n:b.name,a:b.amount||0,d})}
   for(const x of subsList())if(x.next&&x.next.slice(0,7)===k&&(x.cycle==='year'||x.amount>=1000))out.push({i:'🔁',n:x.name,a:x.amount,d:x.next});
   for(const b of PL().bills||[])if(!b.paid&&b.due.slice(0,7)===k)out.push({i:'💳',n:`${b.prov}${b.label?' · '+b.label:''}`,a:b.amount,d:b.due});
   return out.sort((a,b)=>a.d.localeCompare(b.d))}
@@ -864,6 +920,7 @@ function splitStart(){const S=savingsSeries(),ks=activeKeys(),g=goalOf('ef'),st=
 function moneyNowCalc(){let t=0;for(const k of activeKeys()){const c=monthCalc(k);t+=c.incA+savingsSeries()[k].int+collectedIn(k).reduce((s,x)=>s+x.amount,0)+offIn(k)-c.needs-c.wants-c.lending}return r2(t)}
 function billsDue(){const k=NOWKEY,mm=+k.slice(5),y=k.slice(0,4),out=[];
   for(const r of settings.reminders||[]){if(r.month!==mm)continue;const done=(settings.remindersDone||{})[`${r.id}-${y}`],paid=r.cat&&catAct(k,r.cat)>=r.amount;if(!done&&!paid)out.push({n:r.title,a:r.amount})}
+  for(const b of billsList()){const d=billDue(b,k);if(d&&!billDone(b,k)&&b.kind!=='stock'&&b.kind!=='fund'&&!b.fund&&b.amount)out.push({n:b.name,a:b.amount})}
   for(const x of subsList())if(x.next&&x.next.slice(0,7)===k&&x.next>=TODAY)out.push({n:x.name,a:x.amount});return out}
 function goalSweep(){const P=settings.plan||{},S=savingsSeries(),ks=activeKeys(),lk=ks[ks.length-1],sh=P.dhShare??0.8;
   const bills=billsDue(),bd=r2(bills.reduce((t,x)=>t+x.a,0)),net=moneyNowCalc(),ef=S[lk].ef.run;let buf=P.sweepBuffer??(P.lines||[]).reduce((s,l)=>s+(l.amount||0),0),sf=Math.max(0,bpState().rows.reduce((s,r)=>s+r.bal,0));
@@ -1376,7 +1433,7 @@ function migrateSettings4(){
 
 
 // ---------- restock: when each item was bought, how long it lasts, when to buy again ----------
-const STK_CATS=[['personal','Personal care','💆‍♀️'],['toiletries','Toiletries','🧻'],['supplements','Supplements','💪'],['household','Household & pantry','🏠'],['electricity','Electricity bill','⚡'],['other','Other','✨']];
+const STK_CATS=[['personal','Personal care','💆‍♀️'],['toiletries','Toiletries','🧻'],['supplements','Supplements','💪'],['household','Household & pantry','🏠'],['electricity','Household bills','🧾'],['other','Other','✨']];
 const STK_ICONS=['⚡','🥬','🥚','🧴','🧼','🫧','🪥','🧻','🌸','💆‍♀️','💇‍♀️','🧽','🧺','🍽️','🍚','☕','🥛','🍳','🫙','🥫','🧂','💪','💊','🐾','🏠','✨'];
 let stkEdit=null,stkBuy=null,stkDel=null,rsCache=null,stkOnly=false;
 // Restock purchases from this month on count in Month automatically (earlier ones were already typed in by hand)
@@ -1397,7 +1454,7 @@ const catAct=(k,cid)=>catActRaw(k,cid)+sinkCatAct(k,cid);
 function stkRecordBuy(id,date,price){const it=stock[id],x=stkInfo(it);
   // buying again marks when the previous one ran out, unless that was already recorded
   if(x.last&&!x.last.until&&date>x.last.date){x.last.until=date;it.lastsDays=Math.round((dms(date)-dms(x.last.date))/DAYMS);it.estimated=false}
-  it.purchases=x.ps.concat([{date,price:price||undefined}]).map(p=>JSON.parse(JSON.stringify(p)));if(price)it.price=price;saveStock(id)}
+  it.purchases=x.ps.concat([{date,price:price||undefined}]).concat((it.purchases||[]).filter(p=>p.part)).map(p=>JSON.parse(JSON.stringify(p)));if(price)it.price=price;saveStock(id)}
 // ---------- household contribution: your share for the house; Household & pantry restocks are paid from it ----------
 function hhMonth(k){const d=months[k]||{},rs=rsIn(k,'@household');return {exp:d.householdExp||0,act:d.household||0,charged:rs.total,list:rs.list,left:(d.household||0)-rs.total}}
 function hhPanel(k){const h=hhMonth(k),df=h.act-h.exp;
@@ -1426,7 +1483,7 @@ function hhFundBox(){const F=hhFund(),cur=hhMonth(NOWKEY),p=F.act?F.spent/F.act:
     <div class="row" style="justify-content:space-between;gap:8px;font-size:13px"><span class="muted">${label(NOWKEY)}: ${fmt(cur.act)} in${cur.exp?` of ${fmt(cur.exp)} expected`:''} · ${fmt(cur.charged)} spent</span><a href="#month" data-hhgo="${NOWKEY}">Update the contribution</a></div>
     <span class="hint">A contribution from the household, not your money: from ${label(HH_SEP)} it isn't counted in your income, spending or Money now. Only Household & pantry and Electricity bill restocks are paid from it.</span></div>`}
 const DAYMS=86400000,dms=d=>Date.UTC(+d.slice(0,4),+d.slice(5,7)-1,+d.slice(8,10)),addDays=(d,n)=>new Date(dms(d)+n*DAYMS).toISOString().slice(0,10);
-function stkInfo(it){const ps=(it.purchases||[]).filter(x=>x.date).slice().sort((a,b)=>a.date.localeCompare(b.date)),last=ps[ps.length-1];
+function stkInfo(it){const ps=(it.purchases||[]).filter(x=>x.date&&!x.part).slice().sort((a,b)=>a.date.localeCompare(b.date)),last=ps[ps.length-1];
   const price=last?.price??it.price??0;let lasts=it.lastsDays||0;
   // a known "lasted until" date beats the estimate
   if(last?.until)lasts=Math.max(1,Math.round((dms(last.until)-dms(last.date))/DAYMS));
@@ -1462,7 +1519,8 @@ function viewStock(){
       <div class="row" style="justify-content:space-between;gap:8px;font-size:13px"><span class="muted">Bought ${dayLabel(x.last.date)}</span><span class="${x.left<0?'neg':''}">${x.left<0?`ran out ${-x.left} day${x.left===-1?'':'s'} ago`:x.left===0?'runs out today':`${x.left} day${x.left===1?'':'s'} left`}</span></div>
       <div class="hint">Next buy <b style="color:var(--ink)">${dayLabel(x.end)}</b> · lasts ${x.last.until?'':'about '}${x.lasts} days${it.estimated&&!x.last.until?' (estimate)':''} · ~${fmt0(x.price*30/x.lasts)}/month</div>`
       :`<p class="hint" style="margin:0">${x.last?`Bought ${dayLabel(x.last.date)}. Tap Edit to set how many days it lasts.`:'Tap Bought to add when you bought it.'}</p>`}
-    ${stkBuy===x.id?`<form class="stk-form" data-stkbuy="${x.id}"><label>Bought on<input class="txt" type="date" name="date" value="${TODAY}" required></label><label>Price ₱<input class="txt" name="price" data-calc inputmode="text" value="${editVal(x.price)}"></label>
+    ${(it.parts||[]).length?`<div class="parts">${it.parts.map((pt,j)=>`<div class="prt"><span><b>${esc(pt.name)}</b> · ${pt.out?`<span class="neg">ran out ${dayLabel(pt.out)}</span>`:'<span class="pos">in use</span>'}${(pt.buys||[]).length?` · refilled ${dayLabel(pt.buys[pt.buys.length-1].date)}`:''}</span>${canWrite?`<span class="row" style="gap:6px">${pt.out?'':`<label class="hint">Ran out <input type="date" class="txt" data-partout="${x.id}|${j}" max="${TODAY}"></label>`}<button type="button" class="link" data-partbuy="${x.id}|${j}">🛒 Refill</button></span>`:''}</div>`).join('')}</div>`:''}
+    ${stkBuy===x.id?`<form class="stk-form" data-stkbuy="${x.id}"><label>Bought on<input class="txt" type="date" name="date" value="${TODAY}" required></label><label>Price ₱<input class="txt" name="price" data-calc inputmode="text" value="${editVal(x.price)}"></label>${stkWhere(it).kind==='cat'?`<label>Paid with<select name="via">${viaOptions(settings.lastVia||'').replace(/<optgroup label="PayLater">[\s\S]*?<\/optgroup>/,'')}</select></label>`:''}
       <div class="row" style="gap:8px"><button class="primary" type="submit">Save</button><button type="button" class="link" data-stkcancel>Cancel</button></div></form>`
       :canWrite?`<div class="row" style="gap:8px"><button type="button" data-stkbuyask="${x.id}">🛒 Bought</button>${x.last&&!x.last.until?`<button type="button" class="link" data-stkran="${x.id}">Ran out today</button>`:''}<button type="button" class="link" data-stkeditask="${x.id}" style="margin-left:auto">Edit</button></div>`:''}
   </section>`};
@@ -1520,6 +1578,7 @@ function wireStock(){if(view!=='stock')return;
   on('[data-stkpdel]',b=>{const it=stock[b.dataset.stkpdel];it.purchases=(it.purchases||[]).filter(p=>p.date!==b.dataset.date);saveStock(b.dataset.stkpdel);render()});
   // "ran out today" records how long the last one actually lasted, so the next estimate is real
   on('[data-stkran]',b=>{const id=b.dataset.stkran,it=stock[id],x=stkInfo(it);if(!x.last)return;x.last.until=TODAY;it.purchases=x.ps;it.lastsDays=Math.max(1,Math.round((dms(TODAY)-dms(x.last.date))/DAYMS));it.estimated=false;saveStock(id);render();setStatus(`${it.name} lasted ${it.lastsDays} days`)});
+  app.querySelectorAll('form[data-stkbuy] select[name=via]').forEach(sel=>sel.closest('form').addEventListener('submit',()=>{const v=sel.value,f=sel.closest('form'),amt=num(f.querySelector('[name=price]').value);if(v&&amt){settings.lastVia=v;askDeduct(v,amt,stock[f.dataset.stkbuy]?.name||'Restock')}}));
   app.querySelectorAll('form[data-stkbuy]').forEach(f=>f.addEventListener('submit',e=>{e.preventDefault();const id=f.dataset.stkbuy,it=stock[id],date=f.date.value||TODAY,price=num(f.price.value);
     stkRecordBuy(id,date,price);stkBuy=null;render();setStatus(`Restocked ${it.name}`+(date.slice(0,7)>=STK_SYNC_FROM&&stkMonthCat(it)?` · counted in ${stkWhere(it).short}`:''))}));
   app.querySelectorAll('form[data-stkedit]').forEach(f=>f.addEventListener('submit',e=>{e.preventDefault();const id=f.dataset.stkedit,it=stock[id];
@@ -1702,7 +1761,7 @@ function wireReview(){
 let rmdHide={};
 function dueReminders(){const out=[],t=dms(TODAY);for(const r of settings.reminders||[]){for(const y of [+TODAY.slice(0,4),+TODAY.slice(0,4)-1]){const due=`${y}-${pad2(r.month)}-${pad2(r.day)}`,key=`${r.id}-${y}`;
     const days=Math.round((dms(due)-t)/DAYMS);if(days<=(r.lead??7)&&days>=-30&&!(settings.remindersDone||{})[key])out.push({...r,due,key,days})}}return out}
-function reminderBar(){return syncBar()+sweepBar()+plBar()+payBar()+subsBar()+reminderBar0()}
+function reminderBar(){return syncBar()+sweepBar()+billBar()+plBar()+payBar()+subsBar()+reminderBar0()}
 function reminderBar0(){const due=dueReminders();if(!due.length)return '';return due.map(r=>`<div class="rmd-bar"><span>💳 <b>${esc(r.title)}</b> · ${fmt(r.amount)} ${r.days>0?`due in ${r.days} day${r.days>1?'s':''} (${dayLabel(r.due)})`:r.days===0?'due today':`was due ${dayLabel(r.due)}`}</span><button type="button" class="primary" data-rmdopen="${r.key}">Open</button></div>`).join('')}
 function showReminder(force){const due=dueReminders().filter(r=>force===r.key||!rmdHide[r.key]);const r=due[0];document.getElementById('rmd')?.remove();if(!r)return;
   const box=document.createElement('div');box.className='rmd';box.id='rmd';box.setAttribute('role','dialog');box.setAttribute('aria-label','Payment reminder');
@@ -1744,6 +1803,17 @@ function wire(){
   // offsets table: remember open/closed, save notes
   app.querySelectorAll('.offbox').forEach(d=>d.addEventListener('toggle',()=>{offOpen=d.open}));
   app.querySelectorAll('[data-offnote]').forEach(el=>el.addEventListener('change',()=>{const d=monthDoc(el.dataset.offnote);const v=el.value.trim();if(v)d.offsetNote=v;else delete d.offsetNote;saveMonth(el.dataset.offnote);setStatus('Offset note saved')}));
+  // bills, pays, running tabs, restock parts
+  app.querySelectorAll('[data-billask]').forEach(b=>b.addEventListener('click',()=>{const [id,k]=b.dataset.billask.split('|');askBill(id,k)}));
+  app.querySelectorAll('[data-payask]').forEach(b=>b.addEventListener('click',()=>{const [sk,x]=b.dataset.payask.split('|');askPay(sk,x)}));
+  const la=document.getElementById('ledadd');if(la)la.addEventListener('submit',e=>{e.preventDefault();const id=la.who.value,L=loans[id],amt=num(la.amt.value),what=la.what.value.trim(),kind=la.kind.value;if(!L||!amt||!what)return;const k=curMonth;
+    L.entries=(L.entries||[]).concat([{label:what,amount:r2(amt),kind,date:k===TODAY.slice(0,7)?TODAY:k+'-01'}]);if(kind==='lent'&&L.byMonth&&k in L.byMonth)L.byMonth[k]=r2(L.byMonth[k]+amt);saveLoan(id);render();setStatus(`Added to ${L.borrower}'s tab`)});
+  app.querySelectorAll('[data-leddel]').forEach(b=>b.addEventListener('click',()=>{const [id,j]=b.dataset.leddel.split('|'),L=loans[id];const e=L?.entries?.[+j];if(!e)return;const k=(e.date||'').slice(0,7);
+    if(e.kind==='lent'&&L.byMonth&&k in L.byMonth)L.byMonth[k]=r2(Math.max(0,L.byMonth[k]-e.amount));L.entries=L.entries.filter((_,x)=>x!==+j);saveLoan(id);render()}));
+  app.querySelectorAll('[data-partout]').forEach(el=>el.addEventListener('change',()=>{const [id,j]=el.dataset.partout.split('|'),it=stock[id];if(!it||!el.value)return;it.parts[+j].out=el.value;saveStock(id);render()}));
+  app.querySelectorAll('[data-partbuy]').forEach(b=>b.addEventListener('click',()=>{const [id,j]=b.dataset.partbuy.split('|'),it=stock[id],pt=it?.parts?.[+j];if(!pt)return;
+    modal(`<b style="font-size:18px">🛒 Refill · ${esc(pt.name)}</b><label>Price (₱)<input class="txt" name="amt" inputmode="text" data-calc required></label><label>Bought on<input class="txt" type="date" name="date" value="${TODAY}"></label>${stkWhere(it).kind==='cat'?`<label>Paid with<select name="via">${viaOptions(settings.lastVia||'').replace(/<optgroup label="PayLater">[\s\S]*?<\/optgroup>/,'')}</select></label>`:''}<div class="row"><button class="primary" type="submit">Save</button><button type="button" class="link" data-close>Cancel</button></div>`,(f,close)=>{
+      f.onsubmit=e=>{e.preventDefault();const amt=num(f.amt.value),date=f.date.value||TODAY;if(!amt)return;close();pt.buys=(pt.buys||[]).concat([{date,price:r2(amt)}]);pt.out=null;it.purchases=(it.purchases||[]).concat([{date,price:r2(amt),part:pt.name}]);saveStock(id);if(f.via&&f.via.value)askDeduct(f.via.value,amt,`${it.name} · ${pt.name}`);render();setStatus(`${pt.name} refill recorded`)}})}));
   // accounts
   app.querySelectorAll('[data-acctdel]').forEach(b=>b.addEventListener('click',()=>{const i=+b.dataset.acctdel;if(acctDel!==i){acctDel=i;render();return}acctDel=null;const L=clone(bankAccts());L.splice(i,1);settings.bankAccounts=L;if(L.some(x=>typeof x.amount==='number'))settings.actualSavings={amount:r2(L.reduce((t,x)=>t+(typeof x.amount==='number'?x.amount:0),0)),date:TODAY};saveSettings();render()}));
   const aa=document.getElementById('addacct');if(aa)aa.addEventListener('submit',e=>{e.preventDefault();const n=document.getElementById('new-acct').value.trim();if(!n)return;settings.bankAccounts=clone(bankAccts()).concat([{id:'a'+Date.now().toString(36),name:n}]);saveSettings();render();setTimeout(()=>{const d=app.querySelector('.acctbox');if(d)d.open=true},0)});
