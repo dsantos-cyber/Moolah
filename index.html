@@ -1626,10 +1626,10 @@ function rsAll(){if(rsCache)return rsCache;const m={};
 const rsIn=(k,cid)=>rsAll()[k+'|'+cid]||{total:0,list:[]};
 const catActRaw=(k,cid)=>(months[k]?.items?.[cid]?.actual||0)+rsIn(k,cid).total-plPendingCat(k,cid);
 const catAct=(k,cid)=>catActRaw(k,cid)+sinkCatAct(k,cid);
-function stkRecordBuy(id,date,price){const it=stock[id],x=stkInfo(it);
+function stkRecordBuy(id,date,price,spare){const it=stock[id],x=stkInfo(it);
   // buying again marks when the previous one ran out, unless that was already recorded
-  if(x.last&&!x.last.until&&date>x.last.date){x.last.until=date;it.lastsDays=Math.round((dms(date)-dms(x.last.date))/DAYMS);it.estimated=false}
-  it.purchases=x.ps.concat([{date,price:price||undefined}]).concat((it.purchases||[]).filter(p=>p.part)).map(p=>JSON.parse(JSON.stringify(p)));if(price)it.price=price;saveStock(id)}
+  if(!spare&&!(x.spares||[]).length&&x.last&&!x.last.until&&date>(x.last.start||x.last.date)){x.last.until=date;it.lastsDays=Math.round((dms(date)-dms(x.last.date))/DAYMS);it.estimated=false}
+  it.purchases=x.ps.concat([{date,price:price||undefined,...(spare?{spare:true}:{})}]).concat((it.purchases||[]).filter(p=>p.part)).map(p=>JSON.parse(JSON.stringify(p)));if(price)it.price=price;saveStock(id)}
 // ---------- household contribution: your share for the house; Household & pantry restocks are paid from it ----------
 function hhMonth(k){const d=months[k]||{},rs=rsIn(k,'@household');return {exp:d.householdExp||0,act:d.household||0,charged:rs.total,list:rs.list,left:(d.household||0)-rs.total}}
 function hhPanel(k){const h=hhMonth(k),df=h.act-h.exp;
@@ -1658,13 +1658,15 @@ function hhFundBox(){const F=hhFund(),cur=hhMonth(NOWKEY),p=F.act?F.spent/F.act:
     <div class="row" style="justify-content:space-between;gap:8px;font-size:13px"><span class="muted">${label(NOWKEY)}: ${fmt(cur.act)} in${cur.exp?` of ${fmt(cur.exp)} expected`:''} · ${fmt(cur.charged)} spent</span><a href="#month" data-hhgo="${NOWKEY}">Update the contribution</a></div>
     <span class="hint">A contribution from the household, not your money: from ${label(HH_SEP)} it isn't counted in your income, spending or Money now. Only Household & pantry and Electricity bill restocks are paid from it.</span></div>`}
 const DAYMS=86400000,dms=d=>Date.UTC(+d.slice(0,4),+d.slice(5,7)-1,+d.slice(8,10)),addDays=(d,n)=>new Date(dms(d)+n*DAYMS).toISOString().slice(0,10);
-function stkInfo(it){const ps=(it.purchases||[]).filter(x=>x.date&&!x.part).slice().sort((a,b)=>a.date.localeCompare(b.date)),last=ps[ps.length-1];
-  const price=last?.price??it.price??0;let lasts=it.lastsDays||0;
+function stkInfo(it){const ps=(it.purchases||[]).filter(x=>x.date&&!x.part).slice().sort((a,b)=>a.date.localeCompare(b.date));
+  // a spare is bought before the current one runs out; it starts (p.start) when the current one is finished
+  const spares=ps.filter(p=>p.spare&&!p.start),inUse=ps.filter(p=>!(p.spare&&!p.start)),last=inUse[inUse.length-1]||ps[ps.length-1],st=p=>p.start||p.date;
+  const price=ps[ps.length-1]?.price??it.price??0;let lasts=it.lastsDays||0;
   // a known "lasted until" date beats the estimate
-  if(last?.until)lasts=Math.max(1,Math.round((dms(last.until)-dms(last.date))/DAYMS));
-  if(!last||!lasts)return {it,price,lasts,last,ps,status:last?'unk':'new'};
-  const end=addDays(last.date,lasts),left=Math.round((dms(end)-dms(TODAY))/DAYMS),used=Math.min(Math.max((dms(TODAY)-dms(last.date))/(lasts*DAYMS),0),1);
-  return {it,price,lasts,last,ps,end,left,used,status:left<0?'now':left<=7?'soon':'ok'}}
+  if(last?.until)lasts=Math.max(1,Math.round((dms(last.until)-dms(st(last)))/DAYMS));
+  if(!last||!lasts)return {it,price,lasts,last,ps,spares,status:last?'unk':'new'};
+  const curEnd=addDays(st(last),lasts),end=spares.length?addDays(curEnd,lasts*spares.length):curEnd,left=Math.round((dms(end)-dms(TODAY))/DAYMS),used=Math.min(Math.max((dms(TODAY)-dms(st(last)))/(lasts*DAYMS),0),1);
+  return {it,price,lasts,last,ps,spares,curEnd,end,left,used,status:left<0?'now':left<=7?'soon':'ok'}}
 function stkList(){return Object.entries(stock||{}).map(([id,it])=>({id,...stkInfo(it)}))}
 function viewStock(){
   const L=stkList(),yr=TODAY.slice(0,4),ym=TODAY.slice(0,7);
@@ -1675,7 +1677,10 @@ function viewStock(){
   const spentYr=L.reduce((s,x)=>s+x.ps.filter(p=>p.date.slice(0,7)>=ys&&p.date.slice(0,7)<ye).reduce((t,p)=>t+(p.price||0),0),0);
   const due=L.filter(x=>x.end&&(x.left<0||x.end.slice(0,7)<=ym)).sort((a,b)=>a.left-b.left),dueT=due.reduce((s,x)=>s+(x.price||0),0);
   const soon=L.filter(x=>x.status==='now'||x.status==='soon').length;
-  const tag=x=>x.status==='now'?`<span class="stk-tag stk-now">Restock now</span>`:x.status==='soon'?`<span class="stk-tag stk-soon">Buy soon</span>`:x.status==='ok'?`<span class="stk-tag stk-ok">In stock</span>`:`<span class="stk-tag stk-unk">${x.status==='new'?'Add a purchase':'Set how long it lasts'}</span>`;
+  // household bills (Meralco, water) are paid, not bought: show paid/due instead of stock levels
+  const isBillS=x=>x.it.cat==='electricity',billOfS=x=>billsList().find(b=>b.kind==='stock'&&b.stk===x.id),paidThisMo=x=>x.ps.some(p=>(p.date||'').slice(0,7)===NOWKEY);
+  const billTag=x=>{const b=billOfS(x),d=b&&billDue(b,NOWKEY);return paidThisMo(x)?`<span class="stk-tag stk-ok">Paid for ${MN[+NOWKEY.slice(5)-1]}</span>`:d?`<span class="stk-tag ${d<TODAY?'stk-now':'stk-soon'}">${d<TODAY?'Overdue':'Due'} ${dayLabel(d).replace(/, \d{4}$/,'')}</span>`:'<span class="stk-tag stk-unk">Not paid yet</span>'};
+  const tag=x=>isBillS(x)?billTag(x):x.status==='now'?`<span class="stk-tag stk-now">Restock now</span>`:x.status==='soon'?`<span class="stk-tag stk-soon">Buy soon</span>`:x.status==='ok'?`<span class="stk-tag stk-ok">In stock</span>`:`<span class="stk-tag stk-unk">${x.status==='new'?'Add a purchase':'Set how long it lasts'}</span>`;
   const card=x=>{const it=x.it,col=x.status==='now'?'--over':x.status==='soon'?'--s4':'--s6';
     if(stkEdit===x.id)return `<section class="panel stk-card"><form class="stk-form" data-stkedit="${x.id}">
       <label>Name<input class="txt" name="name" value="${esc(it.name)}" required></label>
@@ -1689,15 +1694,15 @@ function viewStock(){
       ${x.ps.length?`<div class="scroll"><table><thead><tr><th>Bought</th><th>Price</th><th>Lasted until</th><th></th></tr></thead><tbody>${x.ps.map((p,i)=>`<tr><td>${dayLabel(p.date)}</td><td>${p.price?fmt(p.price):'—'}</td><td>${p.until?dayLabel(p.until):'—'}</td><td><button type="button" class="link" data-stkpdel="${x.id}" data-date="${p.date}">Remove</button></td></tr>`).join('')}</tbody></table></div>`:''}
       ${stkDel===x.id?`<div class="row" style="gap:8px"><span class="neg">Delete ${esc(it.name)}?</span><button type="button" data-stkdelyes="${x.id}">Delete</button><button type="button" class="link" data-stkcancel>Keep</button></div>`:`<button type="button" class="link" data-stkdel="${x.id}" style="justify-self:start">Delete item</button>`}</section>`;
     return `<section class="panel stk-card">
-    <div class="stk-top"><span class="stk-ic" aria-hidden="true">${it.icon||'✨'}</span><div style="flex:1;min-width:0"><div class="stk-name">${esc(it.name)}</div><div class="hint">${x.price?fmt(x.price):'price not set'}${it.note?` · ${esc(it.note)}`:''}</div><div class="stk-where stk-w-${stkWhere(it).kind}">${stkWhere(it).kind==='hh'?'🏠 Paid from Household contribution':stkWhere(it).kind==='cat'?'📒 Counts in '+esc(stkWhere(it).name):'Not counted in Month'}</div></div>${tag(x)}</div>
-    ${x.end?`<div class="stk-bar" role="img" aria-label="${Math.round(x.used*100)}% used"><i style="width:${Math.max(x.used*100,3)}%;background:var(${col})"></i></div>
+    <div class="stk-top"><span class="stk-ic" aria-hidden="true">${it.icon||'✨'}</span><div style="flex:1;min-width:0"><div class="stk-name">${esc(it.name)}</div><div class="hint">${x.price?fmt(x.price):'price not set'}${it.note?` · ${esc(it.note)}`:''}${(x.spares||[]).length?` · <b style="color:var(--ink)">${x.spares.length} spare${x.spares.length>1?'s':''} in stock</b>`:''}</div><div class="stk-where stk-w-${stkWhere(it).kind}">${stkWhere(it).kind==='hh'?'🏠 Paid from Household contribution':stkWhere(it).kind==='cat'?'📒 Counts in '+esc(stkWhere(it).name):'Not counted in Month'}</div></div>${tag(x)}</div>
+    ${isBillS(x)?`<p class="hint" style="margin:0">${x.last?`Last paid <b style="color:var(--ink)">${dayLabel(x.last.date)}</b>${x.last.price?' · '+fmt(x.last.price):''}`:'No payment recorded yet.'}${billOfS(x)?` · due every ${ord(billOfS(x).day||1)}`:''}</p>`:x.end?`<div class="stk-bar" role="img" aria-label="${Math.round(x.used*100)}% used"><i style="width:${Math.max(x.used*100,3)}%;background:var(${col})"></i></div>
       <div class="row" style="justify-content:space-between;gap:8px;font-size:13px"><span class="muted">Bought ${dayLabel(x.last.date)}</span><span class="${x.left<0?'neg':''}">${x.left<0?`ran out ${-x.left} day${x.left===-1?'':'s'} ago`:x.left===0?'runs out today':`${x.left} day${x.left===1?'':'s'} left`}</span></div>
       <div class="hint">Next buy <b style="color:var(--ink)">${dayLabel(x.end)}</b> · lasts ${x.last.until?'':'about '}${x.lasts} days${it.estimated&&!x.last.until?' (estimate)':''} · ~${fmt0(x.price*30/x.lasts)}/month</div>`
       :`<p class="hint" style="margin:0">${x.last?`Bought ${dayLabel(x.last.date)}. Tap Edit to set how many days it lasts.`:'Tap Bought to add when you bought it.'}</p>`}
     ${(it.parts||[]).length?`<div class="parts">${it.parts.map((pt,j)=>`<div class="prt"><span><b>${esc(pt.name)}</b> · ${pt.out?`<span class="neg">ran out ${dayLabel(pt.out)}</span>`:'<span class="pos">in use</span>'}${(pt.buys||[]).length?` · refilled ${dayLabel(pt.buys[pt.buys.length-1].date)}`:''}</span>${canWrite?`<span class="row" style="gap:6px">${pt.out?'':`<label class="hint">Ran out <input type="date" class="txt" data-partout="${x.id}|${j}" max="${TODAY}"></label>`}<button type="button" class="link" data-partbuy="${x.id}|${j}">🛒 Refill</button></span>`:''}</div>`).join('')}</div>`:''}
-    ${stkBuy===x.id?`<form class="stk-form" data-stkbuy="${x.id}"><label>Bought on<input class="txt" type="date" name="date" value="${TODAY}" required></label><label>Price ₱<input class="txt" name="price" data-calc inputmode="text" value="${editVal(x.price)}"></label>${stkWhere(it).kind==='cat'?`<label>Paid with<select name="via">${viaOptions(settings.lastVia||'').replace(/<optgroup label="PayLater">[\s\S]*?<\/optgroup>/,'')}</select></label>`:''}
+    ${stkBuy===x.id?`<form class="stk-form" data-stkbuy="${x.id}"><label>${isBillS(x)?'Paid on':'Bought on'}<input class="txt" type="date" name="date" value="${TODAY}" required></label><label>${isBillS(x)?'Amount ₱':'Price ₱'}<input class="txt" name="price" data-calc inputmode="text" value="${editVal(x.price)}"></label>${!isBillS(x)&&x.last&&!x.last.until?`<label style="display:flex;gap:8px;align-items:flex-start;color:var(--ink);font-weight:500;grid-column:1/-1"><input type="checkbox" name="spare" ${x.end&&x.left>0?'checked':''} style="width:auto;margin-top:3px"> Still using the current one: keep this as a spare (it starts when the current one runs out)</label>`:''}${stkWhere(it).kind==='cat'?`<label>Paid with<select name="via">${viaOptions(settings.lastVia||'').replace(/<optgroup label="PayLater">[\s\S]*?<\/optgroup>/,'')}</select></label>`:''}
       <div class="row" style="gap:8px"><button class="primary" type="submit">Save</button><button type="button" class="link" data-stkcancel>Cancel</button></div></form>`
-      :canWrite?`<div class="row" style="gap:8px"><button type="button" data-stkbuyask="${x.id}">🛒 Bought</button>${x.last&&!x.last.until?`<button type="button" class="link" data-stkran="${x.id}">Ran out today</button>`:''}<button type="button" class="link" data-stkeditask="${x.id}" style="margin-left:auto">Edit</button></div>`:''}
+      :canWrite?`<div class="row" style="gap:8px"><button type="button" data-stkbuyask="${x.id}">${isBillS(x)?'✓ Paid':'🛒 Bought'}</button>${!isBillS(x)&&x.last&&!x.last.until?`<button type="button" class="link" data-stkran="${x.id}">${(x.spares||[]).length?'Ran out · open spare':'Ran out today'}</button>`:''}<button type="button" class="link" data-stkeditask="${x.id}" style="margin-left:auto">Edit</button></div>`:''}
   </section>`};
   return `
   <section><div><span class="eyebrow">Restock</span><h2>${fmt0(yearly/12)} a month for restocks</h2></div>
@@ -1724,7 +1729,7 @@ function viewStock(){
   ${stkOnly&&soon?`<section id="stk-soon"><div class="row" style="justify-content:space-between;margin-bottom:10px"><h3>⏰ Needs restocking</h3><button type="button" class="link" data-stkall>Show all items</button></div>
     <div class="grid3">${L.filter(x=>x.status==='now'||x.status==='soon').sort((a,b)=>a.left-b.left).map(card).join('')}</div></section>`:''}
   ${stkOnly&&soon?'':STK_CATS.map(([cid,cn,ci])=>{const xs=L.filter(x=>(x.it.cat||'other')===cid).sort((a,b)=>(a.end?a.left:1e9)-(b.end?b.left:1e9));if(!xs.length)return '';
-    const yc=xs.reduce((s,x)=>s+(x.price&&x.lasts?x.price*365/x.lasts:0),0);
+    const yc=xs.reduce((s,x)=>s+(cid==='electricity'?(x.price||0)*12:x.price&&x.lasts?x.price*365/x.lasts:0),0);
     return `<section><div class="row" style="justify-content:space-between;margin-bottom:10px"><h3>${ci} ${cn}</h3><span class="muted">${fmt0(yc/12)}/month · ${fmt0(yc)}/year</span></div><div class="grid3">${xs.map(card).join('')}</div></section>`}).join('')}
   ${L.length?'':`<div class="panel empty">No items yet. Add the things you buy again and again below.</div>`}
   ${canWrite?`<section class="panel"><h3>Add an item</h3><form class="stk-form" id="stkadd" style="margin-top:8px">
@@ -1752,10 +1757,10 @@ function wireStock(){if(view!=='stock')return;
   on('[data-stkdelyes]',async b=>{const id=b.dataset.stkdelyes,old=stock[id];delete stock[id];stkEdit=stkDel=null;render();try{await db.doc('stock/'+id).delete();setStatus('Item deleted')}catch(_){stock[id]=old;render();setStatus('Could not delete. Try again.',true)}});
   on('[data-stkpdel]',b=>{const it=stock[b.dataset.stkpdel];it.purchases=(it.purchases||[]).filter(p=>p.date!==b.dataset.date);saveStock(b.dataset.stkpdel);render()});
   // "ran out today" records how long the last one actually lasted, so the next estimate is real
-  on('[data-stkran]',b=>{const id=b.dataset.stkran,it=stock[id],x=stkInfo(it);if(!x.last)return;x.last.until=TODAY;it.purchases=x.ps;it.lastsDays=Math.max(1,Math.round((dms(TODAY)-dms(x.last.date))/DAYMS));it.estimated=false;saveStock(id);render();setStatus(`${it.name} lasted ${it.lastsDays} days`)});
+  on('[data-stkran]',b=>{const id=b.dataset.stkran,it=stock[id],x=stkInfo(it);if(!x.last)return;x.last.until=TODAY;const sp=(x.spares||[])[0];if(sp)sp.start=TODAY;it.purchases=x.ps.concat((it.purchases||[]).filter(p=>p.part));it.lastsDays=Math.max(1,Math.round((dms(TODAY)-dms(x.last.start||x.last.date))/DAYMS));it.estimated=false;saveStock(id);render();setStatus(`${it.name} lasted ${it.lastsDays} days`+(sp?' · opened a spare':''))});
   app.querySelectorAll('form[data-stkbuy] select[name=via]').forEach(sel=>sel.closest('form').addEventListener('submit',()=>{const v=sel.value,f=sel.closest('form'),amt=num(f.querySelector('[name=price]').value);if(v&&amt){settings.lastVia=v;askDeduct(v,amt,stock[f.dataset.stkbuy]?.name||'Restock')}}));
   app.querySelectorAll('form[data-stkbuy]').forEach(f=>f.addEventListener('submit',e=>{e.preventDefault();const id=f.dataset.stkbuy,it=stock[id],date=f.date.value||TODAY,price=num(f.price.value);
-    stkRecordBuy(id,date,price);stkBuy=null;render();setStatus(`Restocked ${it.name}`+(date.slice(0,7)>=STK_SYNC_FROM&&stkMonthCat(it)?` · counted in ${stkWhere(it).short}`:''))}));
+    const spare=!!f.spare?.checked;stkRecordBuy(id,date,price,spare);stkBuy=null;const bb=it.cat==='electricity'&&billsList().find(b=>b.kind==='stock'&&b.stk===id);if(bb&&!billDone(bb,date.slice(0,7))){bb.done={...(bb.done||{}),[date.slice(0,7)]:date};saveSettings()}render();setStatus(`${it.cat==='electricity'?'Paid':spare?'Added a spare of':'Restocked'} ${it.name}`+(date.slice(0,7)>=STK_SYNC_FROM&&stkMonthCat(it)?` · counted in ${stkWhere(it).short}`:''))}));
   app.querySelectorAll('form[data-stkedit]').forEach(f=>f.addEventListener('submit',e=>{e.preventDefault();const id=f.dataset.stkedit,it=stock[id];
     it.name=f.name.value.trim()||it.name;it.icon=f.icon.value;it.cat=f.cat.value;it.monthCat=f.mcat.value;it.price=num(f.price.value)||0;const d=parseInt(f.days.value);if(d>0&&d!==it.lastsDays){it.lastsDays=d;it.estimated=false}it.note=f.note.value.trim();stkEdit=null;saveStock(id);render()}));
   const a=document.getElementById('stkadd');if(a)a.addEventListener('submit',e=>{e.preventDefault();const name=a.name.value.trim();if(!name)return;const date=a.date.value,until=a.until.value,price=num(a.price.value),d=parseInt(a.days.value);
