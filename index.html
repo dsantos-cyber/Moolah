@@ -841,6 +841,8 @@ function viewCards(){const L=CARDS();if(!L.length)return `<div class="panel empt
     ${cardsPanel()}
     <section class="panel"><h3>How to use your credit line</h3><ul class="rules"><li>It's for building your credit limit, not extra money.</li><li>Pay the full amount on or before the due date, every month.</li><li>Keep card spending inside your monthly budget.</li><li>Keep each card under 30% of its limit.</li><li>Wants go on Maya Black. Papa's and Luffy's insurance, gym, Meralco and rent go on Security Bank.</li></ul></section>
     ${L.map(c=>`<section class="panel"><h3>${esc(c.name)} · all activity</h3>${hist(c.id)}</section>`).join('')}`}
+// sinking-fund spending per group (planned ahead, so it stays out of monthly limits)
+function sinkByGroup(k){const o={};for(const x of sinkIn(k)){const c=spendCat(x),g=c?cats().find(y=>y.id===c)?.group:'wants';o[g||'wants']=r2((o[g||'wants']||0)+(x.amount||0))}return o}
 // ---------- views ----------
 const app=document.getElementById('app');
 function render(){rsCache=null;lockNow=false;
@@ -1006,7 +1008,7 @@ function viewMonth(){
   const coll=collectedIn(k).reduce((s,x)=>s+x.amount,0),outflow=c.needs+c.wants+c.lending+S.dep, left=c.incA+offIn(k)+coll-outflow;
   const mix=[['Needs',c.needs,.5,'--s1'],['Wants',c.wants,.3,'--s5'],['Savings',S.dep,.2,'--s6']];
   const groupTable=G=>{if(G.id==='household')return hhPanel(k);const list=cats().filter(x=>x.group===G.id);const t=c.g[G.id];
-    return `<section class="panel"><div class="row" style="justify-content:space-between"><h3><span class="sw" style="background:var(${G.c});margin-right:8px"></span>${G.name}</h3><span class="muted">${fmt(t.a)} of ${fmt(t.b)}${G.id==='wants'&&capOf(k)?` · limit ${fmt0(capOf(k))}${capInfo(k).limit<1?` (${Math.round(capInfo(k).limit*100)}% of ${fmt0(capInfo(k).budget)})`:''}${capInfo(k).carry?` (incl. ${fmt0(capInfo(k).carry)} carried over)`:''}`:''}</span></div>
+    return `<section class="panel"><div class="row" style="justify-content:space-between"><h3><span class="sw" style="background:var(${G.c});margin-right:8px"></span>${G.name}</h3><span class="muted">${(()=>{const sg=sinkByGroup(k)[G.id]||0;return `${fmt(t.a-sg)} of ${fmt(t.b)}${sg?` · + ${fmt0(sg)} 🐷 planned`:''}`})()}${G.id==='wants'&&capOf(k)?` · limit ${fmt0(capOf(k))}${capInfo(k).limit<1?` (${Math.round(capInfo(k).limit*100)}% of ${fmt0(capInfo(k).budget)})`:''}${capInfo(k).carry?` (incl. ${fmt0(capInfo(k).carry)} carried over)`:''}`:''}</span></div>
     ${G.id==='wants'&&capOf(k)?capBar(c.wantsCap,k)+paceLine(k)+shopBar(k):''}
     <div class="scroll"><table><thead><tr><th>Category</th><th>Budget</th><th>Actual</th><th>Remaining</th></tr></thead><tbody>
     ${list.map(x=>{const it=d.items?.[x.id]||{},rs=rsIn(k,x.id),bi=budInfo(k,x.id),sk=sinkIn(k).filter(y=>spendCat(y)===x.id);const rem=bi.b-catAct(k,x.id);
@@ -1028,7 +1030,7 @@ function viewMonth(){
   <div class="kpis">
     ${kpi('Income',fmt(c.incA),'received this month')}
     ${budKpi(k)}
-    ${kpi('Spent',fmt(c.needs+c.wants+c.lending),`${fmt(c.needs)} needs · ${fmt(c.wants)} wants`+(c.lending?` · ${fmt(c.lending)} lent out`:'')+(capOf(k)?` (limit ${fmt0(capOf(k))})`:'')+(c.sink?` · incl. ${fmt(c.sink)} from Sinking Funds`:''))}
+    ${(()=>{const sg=sinkByGroup(k),sn=GROUPS.filter(G=>G.kind==='needs').reduce((t,G)=>t+(sg[G.id]||0),0),sw=sg.wants||0;return kpi('Spent',fmt(c.needs+c.wants+c.lending-c.sink),`${fmt(c.needs-sn)} needs · ${fmt(c.wants-sw)} wants`+(c.lending?` · ${fmt(c.lending)} lent out`:'')+(capOf(k)?` (wants limit ${fmt0(capOf(k))})`:'')+(c.sink?` · <b>+ ${fmt(c.sink)} from Sinking Funds</b>, planned ahead so not counted here`:''))})()}
     ${kpi('Saved',fmt(S.dep),'net deposits to your goal accounts',S.dep<0?'neg':'')}
     ${kpi('Interest earned',fmt(S.int),S.int?ACCOUNTS.filter(A=>S[A.id].int).map(A=>`${A.name} ${fmt(S[A.id].int)}`).join(' · '):'type it in Savings balances below','pos')}
     ${left>=0?kpi('Left to save',fmt(left),'money in − spent − saved: you can still save this','pos'):kpi('Taken from earlier money',fmt(-left),'you spent and saved more than came in this month','neg')}
