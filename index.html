@@ -721,7 +721,21 @@ function budCompare(ks){const rows=ks.map(k=>({k,...budTot(k),c:monthCalc(k)})).
 const CARDS=()=>settings.cards||[];
 const cardName=id=>CARDS().find(c=>c.id===id)?.name||'Card';
 function cardOpts(sel){return CARDS().map(c=>`<option value="c:${c.id}" ${sel==='c:'+c.id?'selected':''}>💳 ${esc(c.name)}</option>`).join('')}
-function cardCharge(card,amt,note,date,k,hh,ref){if(!card||!amt)return;settings.cardTx=(settings.cardTx||[]).concat([{id:uid('ct'),card,amt:r2(amt),note:note||'',date:date||TODAY,...(k?{k}:{}),...(hh?{hh:true}:{}),...(ref?{ref}:{})}]);saveSettings()}
+// p63: from Jan 2027, each personal card purchase asks to move that amount to the card-payment account
+let cfQueue=[];
+function cfSources(){const F=cardFund();return bankAccts().filter(a=>!a.goal&&'a:'+a.id!==F.acct&&typeof a.amount==='number'&&a.amount>0).sort((a,b)=>(b.id==='maribank-spend')-(a.id==='maribank-spend')||b.amount-a.amount)}
+function cfPrompt(){if(!cfQueue.length||!canWrite)return;const m=document.getElementById('mdl');if(m&&!m.hidden){setTimeout(cfPrompt,500);return}
+  const F=cardFund(),to=bankAccts().find(a=>'a:'+a.id===F.acct);if(!to){cfQueue=[];return}const amt=r2(cfQueue.reduce((s,x)=>s+x.amt,0)),notes=cfQueue.map(x=>x.note).filter(Boolean).join(', ');cfQueue=[];
+  const src=cfSources();if(!src.length){setStatus(`No account has money to set aside ${fmt(amt)} for the card`);return}
+  const def=src.find(a=>a.amount>=amt)||src[0];
+  modal(`<b style="font-size:18px">💳 Set aside ${fmt(amt)} for your card?</b><span class="hint" style="margin:0">${notes?esc(notes)+' is':'Your card purchases are'} counted as spent. Move the money to ${esc(to.name)} so it's ready when the card is due.</span>${(()=>{const N=cardFundNeed();return N?`<span class="hint" style="margin:0">Set aside now: <b>${fmt(N.bal)}</b> of ${fmt(N.mine)} needed</span>`:''})()}
+    <label>From<select name="from">${src.map(a=>`<option value="a:${a.id}" ${a===def?'selected':''}>${esc(a.name)} · ${fmt0(a.amount)}</option>`).join('')}</select></label>
+    <label>Amount (₱)<input class="txt" name="amt" inputmode="text" data-calc value="${editVal(amt)}" required></label>
+    <div class="row"><button class="primary" type="submit">Approve</button><button type="button" class="link" data-close>Not now</button></div>`,(f,close)=>{
+    f.onsubmit=e=>{e.preventDefault();const a=r2(num(f.amt.value));if(!a)return;close();const fr=f.from.value;acctAdjust(fr,-a);acctAdjust(F.acct,a);
+      settings.transfers=(settings.transfers||[]).concat([{id:uid('tr'),d:TODAY,from:fr,to:F.acct,amt:a,card:true}]);saveSettings();render();setStatus(`Set aside ${fmt(a)} in ${to.name}`)}})}
+function cardCharge(card,amt,note,date,k,hh,ref){if(!card||!amt)return;settings.cardTx=(settings.cardTx||[]).concat([{id:uid('ct'),card,amt:r2(amt),note:note||'',date:date||TODAY,...(k?{k}:{}),...(hh?{hh:true}:{}),...(ref?{ref}:{})}]);saveSettings();
+  if(!hh&&cardFund().acct&&(date||TODAY)>='2027-01-01'){cfQueue.push({amt:r2(amt),note});setTimeout(cfPrompt,400)}}
 function cardState(id){let per=0,hh=0;const tx=(settings.cardTx||[]).filter(t=>t.card===id);for(const t of tx){if(t.pay){per-=r2(t.amt-(t.hhAmt||0));hh-=(t.hhAmt||0)}else if(t.hh)hh+=t.amt;else per+=t.amt}
   per=r2(Math.max(0,per));hh=r2(Math.max(0,hh));const lastPay=tx.filter(t=>t.pay).map(t=>t.date).sort().pop()||'';return {per,hh,owed:r2(per+hh),tx,since:tx.filter(t=>!t.pay&&t.date>=lastPay)}}
 // personal card spending is already counted as spent, so it comes off the accounts side in "Does it balance?"
@@ -729,13 +743,25 @@ const cardOwedAll=()=>r2(CARDS().reduce((s,c)=>s+cardState(c.id).per,0));
 function cardDue(c,k){if(!c.due)return null;const dim=new Date(+k.slice(0,4),+k.slice(5),0).getDate();return `${k}-${pad2(Math.min(c.due,dim))}`}
 const cardPaidIn=(id,k)=>!!(settings.cardPaid||{})[id+'|'+k];
 const wantsVia=cid=>cats().find(c=>c.id===cid)?.group==='wants'&&CARDS().some(c=>c.id==='mayablack')?'c:mayablack':'';
+// ---------- p62: an account set aside for card payments ----------
+const cardFund=()=>settings.cardFund||{};
+function cardMine(id){const s=cardState(id),lend=r2((settings.cardTx||[]).filter(t=>t.card===id&&!t.pay&&t.lend).reduce((x,t)=>x+t.amt,0));return r2(Math.max(0,s.per-lend))}
+function cardFundNeed(){const F=cardFund();if(!F.acct)return null;const a=bankAccts().find(x=>'a:'+x.id===F.acct);if(!a)return null;const mine=r2(CARDS().reduce((s,c)=>s+cardMine(c.id),0)),bal=typeof a.amount==='number'?a.amount:0;return {mine,bal,need:r2(mine-bal),a}}
+function cardFundBar(){if(!canWrite)return '';const N=cardFundNeed();if(!N||(N.mine<1&&N.bal<1))return '';const p=N.mine?Math.min(N.bal/N.mine,1):1,ok=N.need<1;
+  return `<div class="rmd-bar" style="flex-wrap:wrap"><span style="flex:1 1 220px">💳 <b>Set aside for credit cards</b> · <b class="${ok?'pos':''}">${fmt(N.bal)}</b> of ${fmt(N.mine)} needed
+    <span class="track" style="display:block;margin:6px 0 4px"><i style="width:${p*100}%;background:var(${ok?'--s6':'--s4'})"></i></span>
+    <span class="hint">${ok?`✓ Covered${N.bal-N.mine>=1?` · ${fmt(N.bal-N.mine)} extra`:''}. Your card purchases are ready to pay from ${esc(N.a.name)}.`:`${fmt(N.need)} still to set aside. Card purchases are counted as spent, so move that money to ${esc(N.a.name)}.`}</span></span>
+    ${!ok&&settings.cardFundSnooze!==TODAY?`<span class="row" style="gap:6px"><button type="button" class="primary sm" data-cfapprove>Set aside</button><button type="button" class="sm" data-cfsnooze>Not now</button></span>`:''}</div>`}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-cfapprove],[data-cfsnooze]');if(!b||!canWrite)return;
+  if(b.dataset.cfsnooze!==undefined){settings.cardFundSnooze=TODAY;saveSettings();render();return}
+  const N=cardFundNeed();if(N&&N.need>0){cfQueue.push({amt:N.need,note:''});cfPrompt()}});
 function cardBar(){if(!canWrite)return '';return CARDS().map(c=>{const s=cardState(c.id),d=cardDue(c,NOWKEY);if(!d||s.owed<1||cardPaidIn(c.id,NOWKEY)||d>addDays(TODAY,3))return '';
   return `<div class="rmd-bar"><span>💳 <b>${esc(c.name)}</b> card · ${fmt(s.owed)} owed · ${whenWord(d)}</span><button type="button" class="primary sm" data-cardpay="${c.id}">Pay</button></div>`}).join('')}
 function askCardPay(id){const c=CARDS().find(x=>x.id===id);if(!c)return;const s=cardState(id);
   modal(`<b style="font-size:18px">💳 Pay ${esc(c.name)}</b><span class="hint" style="margin:0">${fmt(s.owed)} owed${s.hh?` · includes ${fmt(s.hh)} household bills`:''}${c.due?` · due every ${ord(c.due)}`:''}</span>
     <label>Amount paid (₱)<input class="txt" name="amt" data-calc inputmode="text" value="${editVal(s.owed)}" required></label>
     <label>Paid on<input class="txt" type="date" name="date" value="${TODAY}"></label>
-    <label>Paid from<select name="from">${acctOpts(settings.lastPayFrom||settings.lastVia||'',"Don't change any account balance")}</select></label>
+    <label>Paid from<select name="from">${acctOpts(cardFund().acct||settings.lastPayFrom||settings.lastVia||'',"Don't change any account balance")}</select></label>
     ${s.hh?`<label style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" name="hh" checked style="width:auto"> ${fmt0(s.hh)} of it is covered by the Household contribution (not taken off your account)</label>`:''}
     <div class="row"><button class="primary" type="submit">Save</button><button type="button" class="link" data-close>Cancel</button></div>`,(f,close)=>{
     f.onsubmit=e=>{e.preventDefault();const amt=r2(num(f.amt.value));if(!amt){f.amt.focus();return}close();const date=f.date.value||TODAY,hhAmt=f.hh&&f.hh.checked?Math.min(s.hh,amt):0,from=f.from.value;
@@ -2216,7 +2242,7 @@ function dueReminders(){const out=[],t=dms(TODAY);for(const r of settings.remind
 function todoBar(){const t=dms(TODAY);return (settings.todos||[]).filter(x=>!x.done&&(dms(x.date)-t)/DAYMS<=7).map(x=>{const dd=Math.round((dms(x.date)-t)/DAYMS);return `<div class="rmd-bar"><span>🔔 <b>${esc(x.title)}</b> · ${dd>0?`in ${dd} day${dd>1?'s':''} (${dayLabel(x.date)})`:dd===0?'today':`since ${dayLabel(x.date)}`}${x.note?`<br><span class="hint">${esc(x.note)}</span>`:''}</span><span class="row" style="gap:6px">${x.amt&&x.from&&x.to?`<button type="button" class="primary" data-todoxfer="${x.id}">Transfer now</button>`:''}<button type="button" data-tododone="${x.id}">Done</button></span></div>`}).join('')}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-todoxfer],[data-tododone]');if(!b||!canWrite)return;const x=(settings.todos||[]).find(y=>y.id===(b.dataset.todoxfer||b.dataset.tododone));if(!x)return;
   const done=()=>{x.done=TODAY};if(b.dataset.todoxfer)askTransfer(x.from,x.to,x.amt,done);else{done();saveSettings();render();setStatus('Marked done')}});
-function reminderBar(){return todoBar()+syncBar()+sweepBar()+billBar()+plBar()+payBar()+collBar()+intBar()+invBar()+cardBar()+reviewBar()+subsBar()+reminderBar0()}
+function reminderBar(){return cardFundBar()+todoBar()+syncBar()+sweepBar()+billBar()+plBar()+payBar()+collBar()+intBar()+invBar()+cardBar()+reviewBar()+subsBar()+reminderBar0()}
 function reminderBar0(){const due=dueReminders();if(!due.length)return '';return due.map(r=>`<div class="rmd-bar"><span>💳 <b>${esc(r.title)}</b> · ${fmt(r.amount)} ${r.days>0?`due in ${r.days} day${r.days>1?'s':''} (${dayLabel(r.due)})`:r.days===0?'due today':`was due ${dayLabel(r.due)}`}</span><button type="button" class="primary" data-rmdopen="${r.key}">Open</button></div>`).join('')}
 function showReminder(force){const due=dueReminders().filter(r=>force===r.key||!rmdHide[r.key]);const r=due[0];document.getElementById('rmd')?.remove();if(!r)return;
   const box=document.createElement('div');box.className='rmd';box.id='rmd';box.setAttribute('role','dialog');box.setAttribute('aria-label','Payment reminder');
