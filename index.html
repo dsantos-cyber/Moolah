@@ -775,7 +775,7 @@ function askColl(id,j){const L=loans[id],it=L?.installments?.[j];if(!it)return;
   modal(`<b style="font-size:18px">🤝 ${esc(L.borrower)} paid back</b><span class="hint" style="margin:0">${esc(L.item||'')} · ${whenWord(it.due)}</span>
     <label>Amount received (₱)<input class="txt" name="amt" data-calc inputmode="text" value="${editVal(it.amount)}" required></label>
     <label>Received on<input class="txt" type="date" name="date" value="${TODAY}"></label>
-    <label>Went into<select name="into">${acctOpts((L.via||'').startsWith('c:')&&cardFund().acct?cardFund().acct:(settings.lastLendVia||settings.lastPayInto||''),"Don't change any account balance")}</select></label>${(L.via||'').startsWith('c:')?`<span class="hint" style="margin:0">This was lent on your credit card, so it goes to your card set-aside to pay the card.</span>`:''}
+    <label>Went into<select name="into">${acctOpts((L.via||'').startsWith('c:')&&dailyAcct()?dailyAcct():(settings.lastLendVia||settings.lastPayInto||''),"Don't change any account balance")}</select></label>${(L.via||'').startsWith('c:')?`<span class="hint" style="margin:0">This was lent on your credit card, so it's added to what to set aside for the card.</span>`:''}
     <div class="row"><button class="primary" type="submit">Save</button><button type="button" data-none>No payment</button><button type="button" class="link" data-close>Cancel</button></div>`,(f,close)=>{
     f.querySelector('[data-none]').onclick=()=>{it.missed=true;it.missedOn=TODAY;saveLoan(id);close();render()};
     f.onsubmit=e=>{e.preventDefault();const amt=num(f.amt.value);if(!amt){f.amt.focus();return}close();it.paid=true;it.paidOn=f.date.value||TODAY;const into=f.into.value;
@@ -874,7 +874,7 @@ const wantsVia=cid=>(cid==='gym-membership'||cats().find(c=>c.id===cid)?.group==
 const cardFund=()=>settings.cardFund||{};
 function cardMine(id){const s=cardState(id),lend=r2((settings.cardTx||[]).filter(t=>t.card===id&&!t.pay&&t.lend).reduce((x,t)=>x+t.amt,0));return r2(Math.max(0,s.per-lend))}
 // friends paying back a card-funded loan: that money is for the card too, up to what's still owed on the card for them
-function cardFriendsIn(){let t=0;for(const L of Object.values(loans||{}))if((L.via||'').startsWith('c:'))for(const it of L.installments||[])if(it.paid&&it.via===cardFund().acct)t+=it.got||it.amount;for(const f of HF())if((f.via||'').startsWith('c:')&&f.to===cardFund().acct)t+=f.got||0;return r2(t)}
+function cardFriendsIn(){let t=0;for(const L of Object.values(loans||{}))if((L.via||'').startsWith('c:'))for(const it of L.installments||[])if(it.paid)t+=it.got||it.amount;for(const f of HF())if((f.via||'').startsWith('c:'))t+=f.got||0;return r2(t)}
 function cardFundNeed(){const F=cardFund();if(!F.acct)return null;const a=bankAccts().find(x=>'a:'+x.id===F.acct);if(!a)return null;const own=r2(CARDS().reduce((s,c)=>s+cardMine(c.id),0)),lendOwed=r2(Math.max(0,cardOwedAll()-own)),fr=r2(Math.min(cardFriendsIn(),lendOwed)),mine=r2(own+fr),bal=typeof a.amount==='number'?a.amount:0;return {mine,own,fr,bal,need:r2(mine-bal),a}}
 function cardDeadlineBar(){if(!canWrite||!loaded)return '';const N=cardFundNeed();if(!N||N.need<1)return '';const end=eom(NOWKEY),dl=Math.round((dms(end)-dms(TODAY))/DAYMS);if(dl>7)return '';
   return `<div class="rmd-bar" style="border-color:var(--over)"><span>💳 <b>Set aside ${fmt0(N.need)} by ${dayLabel(end)}</b></span><button type="button" class="primary sm" data-cfapprove>Set aside</button></div>`}
@@ -3404,7 +3404,7 @@ function askFriends(pre){const R=[];for(const L of loanList()){if(loanTotals(L).
     if(isLedger(L))R.push({L,t:'led',s:`tab · ${fmt0(loanTotals(L).left)}`,o:'9'});else if(isFlex(L))R.push({L,t:'flex',s:`${fmt0(loanTotals(L).left)} left`,o:'8'});
     else{const U=(L.installments||[]).map((it,j)=>({it,j})).filter(x=>!x.it.paid&&!x.it.missed),D=U.filter(x=>x.it.due<=TODAY);(D.length?D:U.slice(0,1)).forEach(({it,j})=>R.push({L,t:'inst',j,amt:it.amount,s:`${it.due<TODAY?'was due':'due'} ${dayLabel(it.due).replace(/, \d{4}$/,'')}`,o:it.due,late:it.due<=TODAY}))}}
   if(!R.length){setStatus('Nobody owes you right now');return}R.sort((a,b)=>a.o.localeCompare(b.o));
-  const usual=L=>(L.via||'').startsWith('c:')&&okVia(cardFund().acct)?cardFund().acct:(settings.lastLendVia||'').startsWith('a:')&&okVia(settings.lastLendVia)?settings.lastLendVia:dailyAcct();
+  const usual=L=>(L.via||'').startsWith('c:')&&dailyAcct()?dailyAcct():(settings.lastLendVia||'').startsWith('a:')&&okVia(settings.lastLendVia)?settings.lastLendVia:dailyAcct();
   modal(`<b style="font-size:18px">Who paid?</b><div class="pk-l">${R.map((x,i)=>pickRow(i,x.L.id===pre,x.L.borrower,`${x.s} → ${esc(viaName(usual(x.L)).replace(/\s*\(.*\)/,''))}`,x.amt,x.late?`<button type="button" class="link pk-c" data-copyrem="${x.L.id}|${x.j}">Copy reminder</button>`:'')).join('')}</div>
     <label>Went into<select name="into"><option value="auto">As shown above</option>${acctOpts('','No account').replace(' selected','')}</select></label><label>Date<input class="txt" type="date" name="d" value="${TODAY}"></label>
     <div class="row" style="justify-content:space-between"><button class="primary" type="submit">Save</button><b id="pk-t"></b><button type="button" class="link" data-close>Cancel</button></div>`,(f,close)=>{f.into.value='auto';
@@ -3528,7 +3528,7 @@ function hhFields(sel){const on=!!sel;return `<label>Paid with<select name="hv">
   <label data-hfc hidden>My part counts in<select name="hc">${catOptsP('others')}</select></label>`}
 document.addEventListener('change',e=>{const f=e.target.form;if(!f||!f.hv||!['hv','hs'].includes(e.target.name))return;const on=!!f.hv.value,s=f.hs.value;f.querySelectorAll('[data-hf]').forEach(x=>x.hidden=!on);f.querySelector('[data-hfa]').hidden=!on||s!=='amt';f.querySelector('[data-hfc]').hidden=!on||s==='all'});
 function hhRead(f,amt){const via=f.hv.value;if(!via)return {via:''};if(!(amt>0))return {err:'Add the amount first'};const s=f.hs.value,share=s==='all'?r2(amt):s==='half'?r2(amt/2):r2(num(f.ha.value)||0);if(!(share>0)||share>amt+0.005)return {err:'Check their share'};
-  return {via,share,mine:r2(amt-share),to:f.ht.value||(via.startsWith('c:')?cardFund().acct||dailyAcct():via),cid:f.hc.value||'others'}}
+  return {via,share,mine:r2(amt-share),to:f.ht.value||(via.startsWith('c:')?dailyAcct()||cardFund().acct:via),cid:f.hc.value||'others'}}
 function hhApply(sid,what,d,amt,h){if(!h||!h.via)return;const k=d.slice(0,7),id=uid('hf');settings.hhFronts=HF().concat([{id,what,d,k,amt:h.share,got:0,via:h.via,to:h.to}]);
   if(h.via.startsWith('c:'))settings.cardTx=(settings.cardTx||[]).concat([{id:uid('ct'),card:h.via.slice(2),amt:h.share,note:what,date:d,k,ref:id,lend:true}]);else acctAdjust(h.via,-h.share);
   if(h.mine>=0.01){const it=stock[sid],p=(it?.purchases||[]).filter(x=>x.date===d&&!x.part).pop();if(p){p.charge=h.share;rsCache=null;saveStock(sid)}
