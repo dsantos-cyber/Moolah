@@ -1,5 +1,5 @@
 // Keeps the app opening offline: pages network-first, everything else cache-first.
-const CACHE = 'moolah-v139';
+const CACHE = 'moolah-v140';
 const SHELL = ['./', 'index.html', 'config.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png', 'favicon.ico', 'apple-touch-icon-night.png', 'favicon-32-night.png'];
 
 self.addEventListener('install', e => {
